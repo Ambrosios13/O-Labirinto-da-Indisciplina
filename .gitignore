@@ -1,0 +1,6 @@
+node_modules/
+game/.godot/
+bin/
+obj/
+build/
+.claude/

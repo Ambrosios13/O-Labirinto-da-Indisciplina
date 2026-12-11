@@ -1,0 +1,1 @@
+{"name":"labirinto-asset-studio","private":true,"type":"module","scripts":{"build":"node generators/build-all.js"},"dependencies":{"three":"^0.187.0"}}
