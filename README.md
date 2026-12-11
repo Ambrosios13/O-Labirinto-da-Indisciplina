@@ -1,4 +1,4 @@
-# Labirinto da Indisciplina
+# The Labyrinth of Indiscipline
 
 Protótipo do mundo: gruta central fixa e labirinto procedural de 73 × 73 células que se
 reorganiza quando um boss é derrotado. A visão completa está em [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md).
