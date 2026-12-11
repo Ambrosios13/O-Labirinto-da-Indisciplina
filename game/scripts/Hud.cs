@@ -19,7 +19,8 @@ public partial class Hud : CanvasLayer
     private ColorRect _bossFill = null!;
     private Label _bossName = null!, _ending = null!;
     private PanelContainer _speech = null!;
-    private Label _speechText = null!;
+    private Label _speechText = null!, _speechWho = null!;
+    private StyleBoxFlat _speechBox = null!;
 
     public bool MapVisible
     {
@@ -64,11 +65,13 @@ public partial class Hud : CanvasLayer
         box.BorderWidthLeft = 4;
         (box.ContentMarginLeft, box.ContentMarginRight, box.ContentMarginTop, box.ContentMarginBottom) = (20, 20, 10, 12);
         _speech.AddThemeStyleboxOverride("panel", box);
+        _speechBox = box;
         var column = new VBoxContainer();
         var who = new Label { Text = "Goblin" };
         who.AddThemeFontSizeOverride("font_size", 17);
         who.AddThemeColorOverride("font_color", new Color("8ee0c8"));
         column.AddChild(who);
+        _speechWho = who;
         _speechText = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(790, 0) };
         _speechText.AddThemeFontSizeOverride("font_size", 22);
         column.AddChild(_speechText);
@@ -142,14 +145,33 @@ public partial class Hud : CanvasLayer
         _bossFill.Size = new Vector2(BossWidth * Mathf.Clamp(health, 0, 1), 14);
     }
 
-    /// <summary>Fala do goblin; null esconde.</summary>
-    public void SetSpeech(string? text)
+    /// <summary>Fala do goblin; null esconde. A cor da caixa acompanha o tom.</summary>
+    public void SetSpeech(string? text, Mood mood = Mood.Friendly)
     {
         _speech.Visible = text != null;
-        // Sobe quando a barra do boss está na tela.
+        // Só refaz o estilo quando a fala muda.
+        if (text == null || (_speechText.Text == text && _speech.GetMeta("mood", -1).AsInt32() == (int)mood)) { PlaceSpeech(); return; }
+        _speech.SetMeta("mood", (int)mood);
+        var tone = new Color(mood switch
+        {
+            Mood.Wicked => "e0605a",
+            Mood.Mystic => "b48cff",
+            Mood.Song => "ffd070",
+            Mood.Alert => "ff9a4a",
+            _ => "62bda6",
+        });
+        _speechBox.BorderColor = tone;
+        _speechWho.AddThemeColorOverride("font_color", tone.Lightened(0.3f));
+        _speechWho.Text = mood == Mood.Song ? "Goblin (cantando)" : "Goblin";
+        _speechText.Text = text;
+        PlaceSpeech();
+    }
+
+    /// <summary>A caixa sobe quando a barra do boss está na tela.</summary>
+    private void PlaceSpeech()
+    {
         float bottom = _boss.Visible ? -100 : -40;
-        (_speech.OffsetTop, _speech.OffsetBottom) = (bottom - 65, bottom);
-        if (text != null && _speechText.Text != text) _speechText.Text = text;
+        if (_speech.OffsetBottom != bottom) (_speech.OffsetTop, _speech.OffsetBottom) = (bottom - 65, bottom);
     }
 
     public void ShowEnding(string text)

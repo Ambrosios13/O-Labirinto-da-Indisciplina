@@ -94,6 +94,14 @@ foreach (var attack in Labirinto.Bosses.Warden)
 }
 Check(Labirinto.Bosses.All.Length == 7, "devem existir 7 bosses");
 
+// Falas do goblin.
+var speech = Labirinto.GoblinLines.Topics.SelectMany(topic => topic.Lines)
+    .Concat(Labirinto.GoblinLines.Songs.SelectMany(song => song)).ToList();
+Check(speech.Count >= 100, $"goblin: só {speech.Count} falas");
+Check(speech.Distinct().Count() == speech.Count, "goblin: há falas repetidas");
+Check(speech.All(line => line.Length <= 90), "goblin: fala longa demais para a caixa");
+Console.WriteLine($"falas do goblin: {speech.Count}");
+
 var sample = Fresh();
 var summary = MazeValidator.Validate(sample);
 Console.WriteLine($"{seeds} seeds em {watch.ElapsedMilliseconds} ms (cada uma gerada duas vezes)");

@@ -75,8 +75,8 @@ public partial class Warden : CharacterBody3D, IHittable
         {
             InnerRadius = 0.08f,
             OuterRadius = 0.17f,
-            Rings = 8,
-            RingSegments = 4,
+            Rings = 14,
+            RingSegments = 7,
             Material = new StandardMaterial3D { AlbedoColor = new Color("6a6f7a"), Metallic = 0.7f, Roughness = 0.45f },
         };
         for (int i = 0; i < _chain.Length; i++) AddChild(_chain[i] = new MeshInstance3D { Mesh = link, TopLevel = true });

@@ -1,3 +1,8 @@
 * text=auto
 *.cmd text eol=crlf
 *.glb binary
+
+# Jogo pronto: bytes intocados.
+JOGO-PRONTO/** binary
+JOGO-PRONTO/*.cmd text eol=crlf
+JOGO-PRONTO/*.txt text eol=crlf

@@ -3,6 +3,11 @@
 Protótipo do mundo: gruta central fixa e labirinto procedural de 73 × 73 células que se
 reorganiza quando um boss é derrotado. A visão completa está em [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md).
 
+## Jogar com um clique
+
+Baixe o projeto, abra a pasta `JOGO-PRONTO` e dê dois cliques em `JOGAR.cmd` (Windows 64 bits).
+Não precisa instalar Godot nem .NET.
+
 ## Jogar
 
 Dê dois cliques em `jogar.cmd`. Para repetir um mapa específico:
@@ -45,7 +50,11 @@ A investida que bate num pilar o deixa atordoado.
 
 Ele fala quando você desperta e acompanha a exploração e as lutas. É imortal e não interfere: não tem
 vida nem colisão, não ataca e os inimigos o ignoram. Dá dicas sobre inimigos, o Carcereiro e a espada.
-Código em `game/scripts/Goblin.cs`; modelo em `asset-studio/generators/companion.js`.
+
+Anda de vários jeitos (saltitando, marchando, pé ante pé, cambaleando, correndo), passeia, senta, dança
+e se encolhe nas lutas. Tem mais de 150 falas e velhas canções do labirinto; aperte **T** para conversar.
+Falas em `game/scripts/companion/GoblinLines.cs`; comportamento em `game/scripts/Goblin.cs`;
+modelo em `asset-studio/generators/companion.js`.
 
 ## Combate
 

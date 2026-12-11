@@ -214,6 +214,9 @@ public partial class WorldManager : Node3D
         if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
         switch (key.PhysicalKeycode)
         {
+            case Key.T:
+                Companion.Chat();
+                break;
             case Key.Enter or Key.KpEnter when State.Victory:
                 GetTree().ReloadCurrentScene();
                 break;
@@ -235,7 +238,7 @@ public partial class WorldManager : Node3D
             : State.SwordPending ? "Pegue a espada" : $"Bosses derrotados: {State.FirstDefeated}/{GameState.FirstBosses}";
         var text = $"Labirinto da Indisciplina\n{goal}\n" +
                    "Clique: golpe (segure: forte) · Botão direito: bloquear (na hora certa: aparar) · Espaço: esquivar\n" +
-                   "WASD andar · Shift correr · K derrotar boss (teste) · Esc soltar o mouse" +
+                   "WASD andar · Shift correr · T conversar · K derrotar boss (teste) · Esc soltar o mouse" +
                    (_developer ? " · M mapa" : "");
         if (_showStats)
         {

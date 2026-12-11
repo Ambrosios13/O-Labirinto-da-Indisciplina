@@ -1,0 +1,7 @@
+﻿LABIRINTO DA INDISCIPLINA
+
+Dê dois cliques em JOGAR.cmd (Windows 64 bits).
+Não separe os arquivos desta pasta.
+
+WASD andar, Shift correr, Clique golpear (segure: golpe forte), Botão direito bloquear/aparar,
+Espaço esquivar, T conversar com o goblin, Esc soltar o mouse, Alt+F4 fechar.

@@ -38,6 +38,14 @@ public static class Sfx
             "pickup" => (1.6f, t => (Sin(523, t) + Sin(659, t) * 0.8f + Sin(784, t) * 0.6f + Sin(1046, t) * 0.4f) * Fall(t, 2.2f) * 0.35f),
             // Voz do goblin: sílabas curtas em tons que sobem e descem.
             "babble" => (0.62f, t => Saw(250 + 90 * MathF.Sin((int)(t / 0.1f) * 2.3f) + Sin(28, t) * 25, t) * 0.28f * MathF.Abs(MathF.Sin(MathF.PI * t / 0.1f))),
+            // Cantoria: cinco notas de uma melodia torta.
+            "sing" => (1.5f, t =>
+            {
+                float[] notes = { 294, 349, 330, 440, 392 };
+                int i = Math.Min((int)(t / 0.3f), notes.Length - 1);
+                float into = t - i * 0.3f;
+                return (Sin(notes[i], t) + Sin(notes[i] * 2, t) * 0.25f + Sin(6, t) * 0.05f) * 0.3f * MathF.Sin(MathF.PI * Math.Min(into / 0.3f, 1));
+            }),
             "die" => (0.7f, t => (Saw(240 - t * 260, t) * 0.4f + Low(0.2f)) * Fall(t, 4.5f)),
             // Zumbido de caverna, em laço: frequências inteiras num trecho de 4 s não deixam emenda.
             "drone" => (4f, t => (Sin(48, t) * 0.5f + Sin(72.25f, t) * 0.25f + Sin(96.5f, t) * 0.12f) * (0.7f + 0.3f * Sin(0.25f, t))),

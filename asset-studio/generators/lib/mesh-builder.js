@@ -2,6 +2,33 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { materials, colors } from '../../materials/palette.js';
 
+/**
+ * Refino "levemente high poly": mais lados nas peças orgânicas, de metal e nas pedras soltas.
+ * Cristais, gemas e as colunas de poucas faces ficam como estão, porque a faceta é o desenho.
+ */
+function refine(geometry, material) {
+  if (material.startsWith('crystal')) return geometry;
+  const p = geometry.parameters, rock = material === 'rock';
+  const more = (n) => Math.round(n * 1.6);
+  switch (geometry.type) {
+    case 'IcosahedronGeometry':
+      return new THREE.IcosahedronGeometry(p.radius, p.detail + 1);
+    case 'ConeGeometry':
+      if (rock && p.radius > 1) return geometry;
+      return new THREE.ConeGeometry(p.radius, p.height, p.radialSegments + (rock ? 2 : 3), 2);
+    case 'CylinderGeometry':
+      // Em pedra, só os cilindros com muitos lados (pedestais); pilares e monólito não.
+      if (rock && p.radialSegments < 8) return geometry;
+      return new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, more(p.radialSegments), p.radialSegments < 8 ? 2 : 1);
+    case 'TorusGeometry':
+      return new THREE.TorusGeometry(p.radius, p.tube, p.radialSegments + 2, more(p.tubularSegments), p.arc);
+    case 'SphereGeometry':
+      return new THREE.SphereGeometry(p.radius, more(p.widthSegments), more(p.heightSegments), p.phiStart, p.phiLength, p.thetaStart, p.thetaLength);
+    default:
+      return geometry;
+  }
+}
+
 export function makeRandom(seed) {
   let state = seed >>> 0;
   return () => {
@@ -40,8 +67,8 @@ export class MeshBuilder {
    * contrário (para dentro da pedra) e zera nas bordas, para os módulos se encaixarem.
    */
   rockSurface({ origin, u, v, inward, depth = 0.6, color, cell = 1.2 }) {
-    const segU = Math.max(2, Math.round(u.length() / cell));
-    const segV = Math.max(2, Math.round(v.length() / cell));
+    const segU = Math.max(2, Math.round(u.length() / (cell * 0.82)));
+    const segV = Math.max(2, Math.round(v.length() / (cell * 0.82)));
     const grid = [];
     for (let i = 0; i <= segU; i++) {
       grid.push([]);
@@ -75,7 +102,10 @@ export class MeshBuilder {
 
   /** Insere uma geometria do Three.js (primitiva) já transformada. */
   add(geometry, { position = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1, 1], color, material = this.defaultMaterial ?? 'rock', lumpy = 0 }) {
-    const source = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    const refined = refine(geometry, material);
+    // Com mais vértices, a mesma deformação ficaria encaroçada.
+    if (refined !== geometry) lumpy *= 0.6;
+    const source = refined.index ? refined.toNonIndexed() : refined.clone();
     const matrix = new THREE.Matrix4().compose(
       new THREE.Vector3(...position),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)),
@@ -100,7 +130,7 @@ export class MeshBuilder {
   /** Placa recortada com chanfro. Os pontos são (z, y); a espessura é no eixo X. */
   plate(points, { thickness = 0.02, bevel = 0.006, position = [0, 0, 0], color, material = 'metal' }) {
     const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
-    const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1 });
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2 });
     geometry.translate(0, 0, -thickness / 2);
     geometry.rotateY(-Math.PI / 2); // o X do desenho vira o Z do mundo
     this.add(geometry, { position, color, material });
@@ -108,7 +138,7 @@ export class MeshBuilder {
 
   /** Caixa com as quinas lascadas. */
   block(width, height, depth, radius, options) {
-    this.add(new RoundedBoxGeometry(width, height, depth, 1, radius), options);
+    this.add(new RoundedBoxGeometry(width, height, depth, 2, radius), options);
   }
 
   boulder(x, y, z, radius, color = colors.stone) {

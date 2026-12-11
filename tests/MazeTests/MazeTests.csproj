@@ -9,5 +9,6 @@
     <Compile Include="../../game/scripts/maze/*.cs" />
     <Compile Include="../../game/scripts/combat/*.cs" />
     <Compile Include="../../game/scripts/progression/*.cs" />
+    <Compile Include="../../game/scripts/companion/*.cs" />
   </ItemGroup>
 </Project>

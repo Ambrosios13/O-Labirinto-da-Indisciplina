@@ -46,6 +46,16 @@ public partial class SmokeTest : Node
         Check(goblin.Speaking != null, "goblin: não falou ao acordar");
         Check(!goblin.IsInGroup(Enemy.Group) && goblin.FindChildren("*", nameof(CollisionObject3D), true, false).Count == 0,
             "goblin: não pode ser alvo nem ter colisão");
+        // Com o jogador parado, ele não pode virar estátua.
+        var spots = new List<Vector3>();
+        for (int i = 0; i < 40; i++)
+        {
+            await Frames(45);
+            spots.Add(goblin.GlobalPosition);
+        }
+        float spread = spots.Max(s => s.DistanceTo(spots[0]));
+        Check(spread > 1.5f, $"goblin: ficou parado (andou {spread:F1} m)");
+        GD.Print($"  goblin passeou até {spread:F1} m de onde estava");
         var fingerprints = new HashSet<ulong>();
         bool bossTested = false;
 
