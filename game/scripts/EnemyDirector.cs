@@ -12,9 +12,9 @@ namespace Labirinto;
 public partial class EnemyDirector : Node3D
 {
     private const float SpawnDistance = 42, DespawnDistance = 75;
-    private const int MaxAlive = 26, MaxAttackers = 3;
+    private const int MaxAlive = 36, MaxAttackers = 3;
     /// <summary>Um grupo a cada tantas células de corredor.</summary>
-    private const int CellsPerGroup = 9;
+    private const int CellsPerGroup = 6;
     /// <summary>Lugares dos membros de um grupo dentro do quadrado central da célula.</summary>
     private static readonly Vector3[] Formation =
     {
@@ -49,12 +49,15 @@ public partial class EnemyDirector : Node3D
                 if (layout.RoomAt(x, y) >= 0 || System.Math.Max(System.Math.Abs(x - cx), System.Math.Abs(y - cy)) < 5) continue;
                 ulong hash = new DeterministicRandom(layout.Seed * 31 + (ulong)layout.Index(x, y)).NextULong();
                 if (hash % CellsPerGroup != 0) continue;
-                // 40%: horda de 3 a 5 esqueletos; senão, 1 ou 2 rastejantes.
-                bool horde = (hash >> 8) % 100 < 40;
-                int members = horde ? 3 + (int)((hash >> 16) % 3) : 1 + (int)((hash >> 16) % 2);
+                // 35%: horda de 3 a 5 esqueletos; 25%: bando misto; senão, 1 a 3 rastejantes.
+                int group = (int)((hash >> 8) % 100);
+                int members = group < 35 ? 3 + (int)((hash >> 16) % 3) : group < 60 ? 3 : 1 + (int)((hash >> 16) % 3);
                 var center = MazeBuilder.CellToWorld(layout, x, y);
                 for (int i = 0; i < members; i++)
-                    _spawns.Add((layout.Index(x, y) * 8 + i, center + Formation[i], horde ? EnemyKind.Skeleton : EnemyKind.Rastejante));
+                {
+                    var kind = group < 35 || (group < 60 && i > 0) ? EnemyKind.Skeleton : EnemyKind.Rastejante;
+                    _spawns.Add((layout.Index(x, y) * 8 + i, center + Formation[i], kind));
+                }
             }
         Clear();
     }

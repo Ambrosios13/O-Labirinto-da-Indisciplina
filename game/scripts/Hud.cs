@@ -3,14 +3,21 @@ using Labirinto.Maze;
 
 namespace Labirinto;
 
-/// <summary>Textos, tela de transição e mapa de depuração em vista superior.</summary>
+/// <summary>Textos, barras, itens e o mapa que se revela conforme o jogador anda.</summary>
 public partial class Hud : CanvasLayer
 {
-    private const int CellPixels = 8;
+    private const int CellPixels = 8, MiniPixels = 3;
     private Label _info = null!;
     private ColorRect _fade = null!;
     private TextureRect _map = null!;
-    private ColorRect _playerDot = null!;
+    private Polygon2D _playerDot = null!, _miniDot = null!;
+    private TextureRect _mini = null!;
+    private Image _explored = null!;
+    private ImageTexture _exploredTexture = null!;
+    private MazeLayout? _layout;
+    private bool[] _visited = System.Array.Empty<bool>();
+    private bool _mapDirty;
+    private Label _items = null!, _prompt = null!;
     private Label _message = null!;
     private ShaderMaterial _screen = null!;
     private ColorRect _health = null!, _stamina = null!, _charge = null!;
@@ -85,9 +92,35 @@ public partial class Hud : CanvasLayer
         _map.OffsetRight = _map.OffsetBottom = side / 2;
         _map.OffsetTop += 45; // abaixo dos textos do canto
         _map.OffsetBottom += 45;
-        _playerDot = new ColorRect { Color = new Color("ff3030"), Size = new Vector2(10, 10) };
+        _playerDot = Arrow(9);
         _map.AddChild(_playerDot);
         AddChild(_map);
+
+        // Minimapa no canto: o labirinto inteiro, mas só o que já foi visto.
+        int miniSide = 73 * MiniPixels;
+        var frame = new ColorRect { Color = new Color(0, 0, 0, 0.55f), MouseFilter = Control.MouseFilterEnum.Ignore };
+        frame.SetAnchorsPreset(Control.LayoutPreset.TopRight);
+        (frame.OffsetLeft, frame.OffsetTop, frame.OffsetRight, frame.OffsetBottom) = (-miniSide - 22, 14, -14, miniSide + 22);
+        AddChild(frame);
+        _mini = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _mini.SetAnchorsPreset(Control.LayoutPreset.TopRight);
+        (_mini.OffsetLeft, _mini.OffsetTop, _mini.OffsetRight, _mini.OffsetBottom) = (-miniSide - 18, 18, -18, miniSide + 18);
+        _miniDot = Arrow(6);
+        _mini.AddChild(_miniDot);
+        AddChild(_mini);
+
+        _items = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _items.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
+        (_items.OffsetLeft, _items.OffsetTop, _items.OffsetRight, _items.OffsetBottom) = (24, -112, 700, -64);
+        _items.AddThemeColorOverride("font_color", new Color("e8dcc0"));
+        _items.AddThemeFontSizeOverride("font_size", 18);
+        AddChild(_items);
+        _prompt = new Label { HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _prompt.SetAnchorsPreset(Control.LayoutPreset.Center);
+        (_prompt.OffsetLeft, _prompt.OffsetTop, _prompt.OffsetRight, _prompt.OffsetBottom) = (-300, 60, 300, 100);
+        _prompt.AddThemeFontSizeOverride("font_size", 22);
+        _prompt.AddThemeColorOverride("font_color", new Color("ffe0a0"));
+        AddChild(_prompt);
 
         _fade = new ColorRect { Color = Colors.Black, Modulate = new Color(1, 1, 1, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         _fade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -204,36 +237,84 @@ public partial class Hud : CanvasLayer
         return tween;
     }
 
+    private static Polygon2D Arrow(float size) => new()
+    {
+        Polygon = new[] { new Vector2(0, -size), new Vector2(size * 0.7f, size * 0.8f), new Vector2(0, size * 0.35f), new Vector2(-size * 0.7f, size * 0.8f) },
+        Color = new Color("ff4a3a"),
+    };
+
+    public void SetItems(string text) => _items.Text = text;
+    public void SetPrompt(string text) => _prompt.Text = text;
+
+    /// <summary>Labirinto novo: o mapa volta a ser todo escuro.</summary>
     public void SetLayout(MazeLayout layout)
     {
-        var image = Image.CreateEmpty(layout.Width * CellPixels, layout.Height * CellPixels, false, Image.Format.Rgb8);
-        image.Fill(new Color("101016"));
-        var corridor = new Color("8d889c");
-        for (int y = 0; y < layout.Height; y++)
-            for (int x = 0; x < layout.Width; x++)
-            {
-                int room = layout.RoomAt(x, y), mask = layout.MaskAt(x, y);
-                var origin = new Vector2I(x * CellPixels, y * CellPixels);
-                if (room >= 0)
-                {
-                    var color = layout.Rooms[room].Kind == RoomKind.Hub ? new Color("e0a040") : new Color("a03868");
-                    image.FillRect(new Rect2I(origin, new Vector2I(CellPixels, CellPixels)), color);
-                    continue;
-                }
-                image.FillRect(new Rect2I(origin + new Vector2I(2, 2), new Vector2I(4, 4)), corridor);
-                if ((mask & Dir.N) != 0) image.FillRect(new Rect2I(origin + new Vector2I(2, 0), new Vector2I(4, 2)), corridor);
-                if ((mask & Dir.S) != 0) image.FillRect(new Rect2I(origin + new Vector2I(2, 6), new Vector2I(4, 2)), corridor);
-                if ((mask & Dir.W) != 0) image.FillRect(new Rect2I(origin + new Vector2I(0, 2), new Vector2I(2, 4)), corridor);
-                if ((mask & Dir.E) != 0) image.FillRect(new Rect2I(origin + new Vector2I(6, 2), new Vector2I(2, 4)), corridor);
-            }
-        _map.Texture = ImageTexture.CreateFromImage(image);
+        _layout = layout;
+        _visited = new bool[layout.Width * layout.Height];
+        _explored = Image.CreateEmpty(layout.Width * CellPixels, layout.Height * CellPixels, false, Image.Format.Rgba8);
+        _explored.Fill(new Color(0, 0, 0, 1));
+        _exploredTexture = ImageTexture.CreateFromImage(_explored);
+        _map.Texture = _mini.Texture = _exploredTexture;
     }
 
-    public void SetPlayerPosition(Vector3 position, MazeConfig config)
+    /// <summary>Marca a célula onde o jogador está (e uma pista das vizinhas abertas).</summary>
+    public void Explore(int x, int y)
     {
+        if (_layout is not { } layout || !layout.InBounds(x, y) || _visited[layout.Index(x, y)]) return;
+        _visited[layout.Index(x, y)] = true;
+        int room = layout.RoomAt(x, y);
+        if (room >= 0)
+        {
+            // Sala: aparece inteira de uma vez.
+            var r = layout.Rooms[room];
+            for (int ry = r.Y; ry < r.Y + r.Size; ry++)
+                for (int rx = r.X; rx < r.X + r.Size; rx++)
+                {
+                    _visited[layout.Index(rx, ry)] = true;
+                    Paint(layout, rx, ry, false);
+                }
+        }
+        else Paint(layout, x, y, false);
+        int mask = layout.MaskAt(x, y);
+        foreach (int side in Dir.All)
+        {
+            if ((mask & side) == 0) continue;
+            var (dx, dy) = Dir.Step(side);
+            if (layout.InBounds(x + dx, y + dy) && !_visited[layout.Index(x + dx, y + dy)] && layout.RoomAt(x + dx, y + dy) < 0) Paint(layout, x + dx, y + dy, true);
+        }
+        _mapDirty = true;
+    }
+
+    private void Paint(MazeLayout layout, int x, int y, bool glimpse)
+    {
+        int room = layout.RoomAt(x, y), mask = layout.MaskAt(x, y);
+        var origin = new Vector2I(x * CellPixels, y * CellPixels);
+        if (room >= 0)
+        {
+            var color = layout.Rooms[room].Kind == RoomKind.Hub ? new Color("e0a040") : new Color("b03a5a");
+            _explored.FillRect(new Rect2I(origin, new Vector2I(CellPixels, CellPixels)), color);
+            return;
+        }
+        var corridor = glimpse ? new Color("4a4656") : new Color("a69eb4");
+        _explored.FillRect(new Rect2I(origin + new Vector2I(2, 2), new Vector2I(4, 4)), corridor);
+        if ((mask & Dir.N) != 0) _explored.FillRect(new Rect2I(origin + new Vector2I(2, 0), new Vector2I(4, 2)), corridor);
+        if ((mask & Dir.S) != 0) _explored.FillRect(new Rect2I(origin + new Vector2I(2, 6), new Vector2I(4, 2)), corridor);
+        if ((mask & Dir.W) != 0) _explored.FillRect(new Rect2I(origin + new Vector2I(0, 2), new Vector2I(2, 4)), corridor);
+        if ((mask & Dir.E) != 0) _explored.FillRect(new Rect2I(origin + new Vector2I(6, 2), new Vector2I(2, 4)), corridor);
+    }
+
+    public void SetPlayerPosition(Vector3 position, float yaw, MazeConfig config)
+    {
+        if (_mapDirty)
+        {
+            _exploredTexture.Update(_explored);
+            _mapDirty = false;
+        }
         var normalized = new Vector2(
             position.X / (config.Width * config.CellSize) + 0.5f,
             position.Z / (config.Height * config.CellSize) + 0.5f);
-        _playerDot.Position = normalized * _map.Size - _playerDot.Size / 2;
+        _playerDot.Position = normalized * _map.Size;
+        _miniDot.Position = normalized * _mini.Size;
+        _playerDot.Rotation = _miniDot.Rotation = -yaw;
     }
 }

@@ -12,7 +12,10 @@ public partial class PlayerCombat : Node3D
     public Player Player { get; set; } = null!;
     public const float CriticalDamage = 2.5f;
 
-    private bool _sword;
+    private bool _sword, _afterRoll;
+    /// <summary>Pedra de amolar: dano extra enquanto durar.</summary>
+    public float Sharpened { get; private set; }
+    public void Sharpen(float seconds) => Sharpened = seconds;
     private float _deflect;
 
     /// <summary>Com a Espada do Discernimento: mais dano e alcance.</summary>
@@ -64,7 +67,9 @@ public partial class PlayerCombat : Node3D
 
     public void PressAttack()
     {
-        if (Blocking || Player.Rolling) return;
+        if (Blocking) return;
+        // No fim do rolamento, o clique vira um golpe assim que ele termina.
+        if (Player.Rolling) { _afterRoll = true; return; }
         if (_state == State.Idle) Enter(State.Charging);
         else if (_state is State.Active or State.Recover) _queued = true; // guarda o próximo golpe
     }
@@ -126,6 +131,12 @@ public partial class PlayerCombat : Node3D
         _time += dt;
         _comboWindow -= dt;
         _deflect -= dt;
+        Sharpened = Mathf.Max(0, Sharpened - dt);
+        if (_afterRoll && !Player.Rolling)
+        {
+            _afterRoll = false;
+            if (_state == State.Idle && !Blocking) Begin(CombatRules.Combo[0], false);
+        }
         if (Blocking) _blockTime += dt;
 
         switch (_state)
@@ -167,7 +178,7 @@ public partial class PlayerCombat : Node3D
         var origin = Player.GlobalPosition;
         var forward = (Player.Forward with { Y = 0 }).Normalized();
         float minimum = Mathf.Cos(Mathf.DegToRad(_attack.ArcDegrees / 2));
-        float damage = _attack.Damage * (HasSword ? Bosses.SwordDamage : 1);
+        float damage = _attack.Damage * (HasSword ? Bosses.SwordDamage : 1) * (Sharpened > 0 ? 1.35f : 1);
         float range = _attack.Range + (HasSword ? Bosses.SwordRange : 0);
         foreach (var node in GetTree().GetNodesInGroup(Enemy.Group))
         {

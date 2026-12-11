@@ -15,7 +15,7 @@ public static class CombatRules
     public const float HoldForHeavy = 0.24f, MaxCharge = 1.1f;
     public const float ParryWindow = 0.2f;
     public const float BlockedDamage = 0.15f, BlockCostPerDamage = 1.8f;
-    public const float DodgeDuration = 0.62f, DodgeInvulnerability = 0.4f, DodgeSpeed = 10, DodgeStamina = 24; // rolamento
+    public const float DodgeDuration = 0.55f, DodgeInvulnerability = 0.4f, DodgeSpeed = 9.5f, DodgeStamina = 22; // rolamento
 
     /// <summary>Sequência de golpes leves; o terceiro é o finalizador.</summary>
     public static readonly Attack[] Combo =

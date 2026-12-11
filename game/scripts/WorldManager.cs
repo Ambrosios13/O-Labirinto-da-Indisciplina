@@ -28,7 +28,14 @@ public partial class WorldManager : Node3D
     private bool _developer;
     public EnemyDirector Enemies { get; private set; } = null!;
     private bool _showStats;
-    public Warden? Boss { get; private set; }
+    /// <summary>Bosses vivos neste labirinto (um por arena).</summary>
+    public List<IBoss> BossNodes { get; } = new();
+    /// <summary>O boss que importa agora: o acordado, ou o da arena mais próxima.</summary>
+    public IBoss? Boss => BossNodes.Where(b => IsInstanceValid((GodotObject)b))
+        .OrderBy(b => b.Awake ? 0 : 1).ThenBy(b => b.Home.DistanceSquaredTo(Player.GlobalPosition)).FirstOrDefault();
+    public Warden? Warden => BossNodes.OfType<Warden>().FirstOrDefault(IsInstanceValid);
+    public List<Chest> Chests { get; } = new();
+    private float _bandage = -1;
     public SwordDrop? Sword { get; private set; }
     public Goblin Companion { get; private set; } = null!;
 
@@ -77,8 +84,11 @@ public partial class WorldManager : Node3D
 
         watch.Restart();
         var anchors = new List<Vector3>();
-        Maze = MazeBuilder.Build(Layout, anchors);
+        var chestSpots = new List<(Vector3 Position, float Yaw, ulong Hash)>();
+        Maze = MazeBuilder.Build(Layout, anchors, chestSpots);
         AddChild(Maze);
+        Chests.Clear();
+        foreach (var (position, yaw, hash) in chestSpots) AddChest(position, yaw, Inventory.Loot(hash >> 8, false));
         LastBuildMs = watch.Elapsed.TotalMilliseconds;
 
         _lamps.SetAnchors(anchors);
@@ -89,28 +99,97 @@ public partial class WorldManager : Node3D
                  $"lógica {LastGenerationMs:F0} ms, cena {LastBuildMs:F0} ms");
     }
 
+    private Chest AddChest(Vector3 position, float yaw, Item[] loot)
+    {
+        var chest = new Chest { Position = position, Rotation = new Vector3(0, yaw, 0), Loot = loot };
+        chest.Looted += c =>
+        {
+            foreach (var item in c.Loot) State.Items.Add(item);
+            Hud.SetMessage($"Baú: {Inventory.Describe(c.Loot)}");
+            GetTree().CreateTimer(3).Timeout += () => Hud.SetMessage("");
+        };
+        Maze.AddChild(chest);
+        Chests.Add(chest);
+        return chest;
+    }
+
     private void SpawnBoss()
     {
-        Boss = null;
+        BossNodes.Clear();
         Sword = null;
         foreach (var room in Layout.Rooms)
         {
-            if (room.Kind != RoomKind.Arena || room.BossId != 0) continue;
+            if (room.Kind != RoomKind.Arena) continue;
             var home = MazeBuilder.CellToWorld(Layout, room.CenterX, room.CenterY) + new Vector3(0, 0.4f, 0);
-            var boss = new Warden { Player = Player, Home = home, Position = home };
-            boss.Slain += () => _ = BossSlain(room.BossId, boss);
-            Maze.AddChild(boss);
-            Boss = boss;
+            CharacterBody3D node = room.BossId switch
+            {
+                0 => new Warden { Player = Player, Home = home },
+                1 => new Adiador { BossId = 1, Player = Player, World = this, Home = home },
+                2 => new Mascaras { BossId = 2, Player = Player, World = this, Home = home },
+                3 => new Devorador { BossId = 3, Player = Player, World = this, Home = home },
+                4 => new Dorminhoco { BossId = 4, Player = Player, World = this, Home = home },
+                5 => new Espelho { BossId = 5, Player = Player, World = this, Home = home },
+                _ => new Colecionador { BossId = 6, Player = Player, World = this, Home = home },
+            };
+            node.Position = home;
+            var boss = (IBoss)node;
+            int id = room.BossId;
+            boss.Slain += () => _ = BossSlain(id, boss);
+            if (node is Colecionador collector)
+                collector.Stole += () =>
+                {
+                    if (!State.Items.Take(Item.Curativo)) return;
+                    Hud.SetMessage("O Colecionador roubou um curativo!");
+                    GetTree().CreateTimer(2.5).Timeout += () => Hud.SetMessage("");
+                };
+            Maze.AddChild(node);
+            BossNodes.Add(boss);
         }
     }
 
-    /// <summary>Deixa a queda do boss ser vista antes de o labirinto reagir.</summary>
-    private async Task BossSlain(int bossId, Warden boss)
+    /// <summary>Deixa a queda do boss ser vista antes de o labirinto reagir. Fica um baú de recompensa.</summary>
+    private async Task BossSlain(int bossId, IBoss boss)
     {
         Hud.SetMessage($"{Bosses.All[bossId].Name} caiu.");
+        var reward = AddChest(boss.Home with { Y = 0 } + new Vector3(0, 0, -3), 0, Inventory.Loot((ulong)bossId * 7919, true));
+        reward.Open();
         await ToSignal(GetTree().CreateTimer(3.5), SceneTreeTimer.SignalName.Timeout);
-        if (IsInstanceValid(boss)) await DefeatBoss(bossId);
+        if (IsInstanceValid((GodotObject)boss)) await DefeatBoss(bossId);
     }
+
+    /// <summary>Usa um item do inventário (curativo, elixir, pedra).</summary>
+    private void Use(Item item)
+    {
+        if (Player.Dead || Transitioning || !Player.ControlsEnabled) return;
+        if (item == Item.Curativo && (_bandage >= 0 || Player.Health >= Player.MaxHealth)) return;
+        if (!State.Items.Take(item))
+        {
+            Hud.SetMessage($"Sem {Inventory.Names[(int)item].ToLower()}.");
+            GetTree().CreateTimer(1.5).Timeout += () => Hud.SetMessage("");
+            return;
+        }
+        switch (item)
+        {
+            case Item.Curativo:
+                _bandage = 0; // enfaixa por um instante (devagar) e então cura
+                Sfx.Play(Player, "block", null, -10);
+                break;
+            case Item.Elixir:
+                Player.Invigorate(Inventory.ElixirSeconds);
+                Effects.Burst(Player.GetParent(), Player.GlobalPosition + Vector3.Up, new Color("7fdf6a"), 30, 4);
+                Sfx.Play(Player, "pickup", null, -6);
+                break;
+            case Item.Pedra:
+                Player.Combat.Sharpen(Inventory.PedraSeconds);
+                Effects.Burst(Player.GetParent(), Player.Avatar.WeaponPoint, new Color("ffe0a0"), 40, 5);
+                Sfx.Play(Player, "clang", null, -4);
+                break;
+        }
+    }
+
+    private Chest? NearestChest() => Chests
+        .Where(c => IsInstanceValid(c) && !c.Opened && c.GlobalPosition.DistanceTo(Player.GlobalPosition) < Chest.Reach)
+        .OrderBy(c => c.GlobalPosition.DistanceTo(Player.GlobalPosition)).FirstOrDefault();
 
     /// <summary>Morte: volta à gruta com o mesmo labirinto e os bosses já vencidos.</summary>
     public async Task Respawn()
@@ -188,7 +267,7 @@ public partial class WorldManager : Node3D
         await ToSignal(Hud.FadeTo(0), Tween.SignalName.Finished);
         Player.ControlsEnabled = true;
         Transitioning = false;
-        Hud.SetMessage(arriving);
+        Hud.SetMessage(arriving + "\nO mapa escureceu: o labirinto mudou.");
         GetTree().CreateTimer(5).Timeout += () => Hud.SetMessage("");
     }
 
@@ -225,8 +304,20 @@ public partial class WorldManager : Node3D
             case Key.K when NearestBoss() is { } boss:
                 _ = DefeatBoss(boss);
                 break;
-            case Key.M when _developer:
+            case Key.M:
                 Hud.MapVisible = !Hud.MapVisible;
+                break;
+            case Key.E when NearestChest() is { } chest && !Transitioning:
+                chest.Open();
+                break;
+            case Key.Q:
+                Use(Item.Curativo);
+                break;
+            case Key.R:
+                Use(Item.Elixir);
+                break;
+            case Key.F:
+                Use(Item.Pedra);
                 break;
             case Key.F3:
                 _showStats = !_showStats;
@@ -240,8 +331,7 @@ public partial class WorldManager : Node3D
             : State.SwordPending ? "Pegue a espada" : $"Bosses derrotados: {State.FirstDefeated}/{GameState.FirstBosses}";
         var text = $"Labirinto da Indisciplina\n{goal}\n" +
                    "Clique: golpe (segure: forte) · Botão direito: bloquear (na hora certa: aparar) · Espaço: rolar (parado: passo atrás)\n" +
-                   "WASD andar · Shift correr · T conversar · K derrotar boss (teste) · Esc soltar o mouse" +
-                   (_developer ? " · M mapa" : "");
+                   "WASD andar · Shift correr · E abrir baú · M mapa · T conversar · K derrotar boss (teste) · Esc soltar o mouse";
         if (_showStats)
         {
             var cell = MazeBuilder.WorldToCell(Layout, Player.Position);
@@ -252,10 +342,28 @@ public partial class WorldManager : Node3D
         Hud.SetInfo(text);
         Hud.SetCombat(Player.Health / Combat.CombatRules.MaxHealth, Player.Stamina / Combat.CombatRules.MaxStamina,
             Player.Combat.Charge, Player.DamageFlash);
-        Hud.SetPlayerPosition(Player.Position, Config);
-        if (Boss != null && IsInstanceValid(Boss) && Boss.Awake)
-            Hud.SetBoss($"{Bosses.All[0].Name}, {Bosses.All[0].Title}", Boss.Health / Bosses.FirstHealth);
+        var (cx, cy) = MazeBuilder.WorldToCell(Layout, Player.Position);
+        Hud.Explore(cx, cy);
+        Hud.SetPlayerPosition(Player.Position, Player.Rotation.Y, Config);
+        if (Boss is { Awake: true } boss)
+            Hud.SetBoss($"{Bosses.All[boss.BossId].Name}, {Bosses.All[boss.BossId].Title}", boss.Health / boss.MaxHealth);
         else Hud.SetBoss(null);
+
+        // Curativo: enfaixa devagar por 0,7 s e cura.
+        if (_bandage >= 0)
+        {
+            _bandage += (float)delta;
+            Player.Slow(0.45f);
+            if (_bandage >= 0.7f || Player.Dead)
+            {
+                if (!Player.Dead) Player.Heal(Inventory.CurativoHeal);
+                _bandage = -1;
+            }
+        }
+        var items = State.Items;
+        string buffs = (Player.Vigor > 0 ? $"   fôlego {Player.Vigor:F0}s" : "") + (Player.Combat.Sharpened > 0 ? $"   amolada {Player.Combat.Sharpened:F0}s" : "");
+        Hud.SetItems($"[Q] Curativo ×{items.Count(Item.Curativo)}   [R] Elixir ×{items.Count(Item.Elixir)}   [F] Pedra ×{items.Count(Item.Pedra)}{buffs}");
+        Hud.SetPrompt(NearestChest() != null && !Transitioning ? "[E] abrir o baú" : "");
     }
 
     private void AddEnvironment()

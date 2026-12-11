@@ -29,7 +29,7 @@ public partial class ScreenshotTour : Node
         await Shot("arena", MazeBuilder.CellToWorld(layout, arena.CenterX, arena.CenterY) + new Vector3(0, 0.1f, 29), 0, 0.05f);
 
         World.Enemies.Enabled = false;
-        if (World.Boss is { } warden)
+        if (World.Warden is { } warden)
         {
             var front = warden.Home + new Vector3(0, 0, 8);
             await Shot("boss", front, 0, 0.12f);
@@ -50,6 +50,32 @@ public partial class ScreenshotTour : Node
         World.Player.Combat.HasSword = true;
         await Shot("espada", Cave.SpawnPoint, 0, 0);
         World.Player.Combat.HasSword = false;
+        // Galeria dos bosses novos, adormecidos na gruta iluminada (casa longe, para não acordarem).
+        World.Player.Teleport(Cave.SpawnPoint, 0);
+        var stage = Cave.SpawnPoint + new Vector3(2.2f, 0.4f, -6.5f);
+        for (int i = 0; i < 6; i++)
+        {
+            var boss = i switch
+            {
+                0 => (Boss)new Adiador { BossId = 1, Player = World.Player, Home = stage + new Vector3(0, 0, 200) },
+                1 => new Mascaras { BossId = 2, Player = World.Player, Home = stage + new Vector3(0, 0, 200) },
+                2 => new Devorador { BossId = 3, Player = World.Player, Home = stage + new Vector3(0, 0, 200) },
+                3 => new Dorminhoco { BossId = 4, Player = World.Player, Home = stage + new Vector3(0, 0, 200) },
+                4 => new Espelho { BossId = 5, Player = World.Player, Home = stage + new Vector3(0, 0, 200) },
+                _ => new Colecionador { BossId = 6, Player = World.Player, Home = stage + new Vector3(0, 0, 200) },
+            };
+            boss.Position = stage;
+            boss.Rotation = new Vector3(0, Mathf.Pi, 0);
+            World.Maze.AddChild(boss);
+            await Shot($"boss{i + 1}", Cave.SpawnPoint, 0, 0.1f);
+            boss.QueueFree();
+        }
+        // Baú e mapa.
+        if (World.Chests.FirstOrDefault() is { } chest)
+            await Shot("bau", chest.GlobalPosition + chest.Basis.Z * -3.2f + Vector3.Up * 0.1f, chest.Rotation.Y + Mathf.Pi, -0.2f);
+        World.Hud.MapVisible = true;
+        await Shot("mapa_revelado", Cave.SpawnPoint, 0, 0);
+        World.Hud.MapVisible = false;
         // Ação: horda, rolamento, golpe com rastro e parry.
         var arena2 = MazeBuilder.CellToWorld(layout, arena.CenterX, arena.CenterY) + new Vector3(-12, 0.1f, 20);
         World.Player.Teleport(arena2, 0);

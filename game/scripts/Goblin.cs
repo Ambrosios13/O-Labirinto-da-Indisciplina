@@ -24,7 +24,19 @@ public partial class Goblin : Node3D
     private Mood _mood;
     private float _lineTime, _quiet = 14, _walk, _time, _cheer, _decide, _still, _hurtCooldown, _victoryCooldown, _lastHealth = 100;
     private int _generation = 1, _alive;
-    private bool _sawParry, _sawSkeleton;
+    private bool _sawParry, _sawSkeleton, _scouting;
+    private readonly HashSet<Chest> _pointed = new();
+    private Chest? _chest;
+    private static readonly string[] BossHints =
+    {
+        "O Carcereiro! Só o empurrão dá para aparar. Do resto, saia da frente!",
+        "O Adiador! As marcas no chão explodem depois. Não fique parado em cima delas!",
+        "As Máscaras! Algumas são falsas: um golpe e somem. Ache a verdadeira.",
+        "O Devorador! Quando ele inalar, role para o lado. Não deixe ele te puxar!",
+        "O Dorminhoco! Os anéis do ronco você atravessa rolando. E quando ele cochilar... bata!",
+        "O Espelho! Quando ele brilhar, não bata: o golpe volta para você.",
+        "O Colecionador! A garra dele rouba curativos. Fique longe da mão dele!",
+    };
     private bool _sawEnemy, _sawBoss, _sawEnraged, _sawBossDead, _sawSword, _warnedLow, _wasDead, _wasFighting;
 
     // Movimento.
@@ -211,7 +223,7 @@ public partial class Goblin : Node3D
         }
         _lastHealth = player.Health;
 
-        if (World.Boss is { } boss && IsInstanceValid(boss))
+        if (World.Boss is { } boss && IsInstanceValid((GodotObject)boss))
         {
             if (boss.Awake)
             {
@@ -220,12 +232,12 @@ public partial class Goblin : Node3D
                 if (!_sawBoss)
                 {
                     _sawBoss = true;
-                    Warn("O Carcereiro! Só o empurrão dá para aparar. Do resto, saia da frente!");
+                    Warn(BossHints[boss.BossId]);
                 }
                 if (boss.Enraged && !_sawEnraged)
                 {
                     _sawEnraged = true;
-                    Warn("A gaiola quebrou! Faça a investida dele bater num pilar!");
+                    Warn(boss.BossId == 0 ? "A gaiola quebrou! Faça a investida dele bater num pilar!" : "Ficou furioso! Agora tudo vem mais rápido. Respira e rola.");
                 }
             }
             if (boss.Dead && !_sawBossDead)
@@ -271,7 +283,7 @@ public partial class Goblin : Node3D
         _quiet -= dt;
         if (_quiet > 0) return;
         _quiet = _random.RandfRange(12, 22);
-        if (World.Boss is { Dead: false } boss && IsInstanceValid(boss) &&
+        if (World.Boss is { Dead: false } boss && IsInstanceValid((GodotObject)boss) &&
             World.Player.GlobalPosition.DistanceTo(boss.Home) < 40) Tell(GoblinLines.Arena);
         else Chat();
     }
@@ -304,8 +316,22 @@ public partial class Goblin : Node3D
         return at;
     }
 
+    /// <summary>Um baú fechado à vista, a menos de 16 m.</summary>
+    private Chest? SpotChest()
+    {
+        foreach (var chest in World.Chests)
+        {
+            if (!IsInstanceValid(chest) || chest.Opened || chest.GlobalPosition.DistanceTo(World.Player.GlobalPosition) > 16) continue;
+            if (Blocked(World.Player.GlobalPosition + Vector3.Up * 1.2f, chest.GlobalPosition + Vector3.Up * 1.2f, out _)) continue;
+            if (_pointed.Add(chest)) Say(Mood.Friendly, "Um baú! Ali, ó. Chega perto e aperte E.");
+            return chest;
+        }
+        return null;
+    }
+
     private void Decide(bool fighting, bool moving)
     {
+        _scouting = false;
         float roll = _random.Randf(), side = _random.Randf() < 0.65f ? -1 : 1;
         if (fighting)
         {
@@ -314,6 +340,20 @@ public partial class Goblin : Node3D
             _gait = roll < 0.5f ? Gait.Run : roll < 0.75f ? Gait.Skip : Gait.Sneak;
             _escort = new Vector2(side * _random.RandfRange(2.8f, 3.6f), _random.RandfRange(0.6f, 3.0f));
             _pose = roll < 0.3f ? Pose.Jump : roll < 0.55f ? Pose.Cower : Pose.Look;
+        }
+        else if (moving && roll < 0.3f)
+        {
+            // Batedor: corre na frente ou entra num corredor lateral e espera ali.
+            _scouting = true;
+            _decide = _random.RandfRange(4, 8);
+            _gait = _random.Randf() < 0.5f ? Gait.Run : Gait.Skip;
+            var from = World.Player.GlobalPosition + Vector3.Up * 0.9f;
+            var way = _heading.Rotated(Vector3.Up, _random.RandfRange(-1.6f, 1.6f));
+            var to = from + way * _random.RandfRange(6, 12);
+            if (Blocked(from, to, out var hit)) to = hit - way * 0.6f;
+            _anchor = OnFloor(to);
+            _pose = _random.Randf() < 0.5f ? Pose.Look : Pose.Inspect;
+            return;
         }
         else if (moving)
         {
@@ -361,7 +401,19 @@ public partial class Goblin : Node3D
         _decide -= dt;
         bool escorting = fighting || _still < 0.8f;
         // Saiu andando (ou ficou muito longe do ponto onde brincava): decide de novo.
-        if (_decide <= 0 || (!escorting && _anchor.DistanceTo(player.GlobalPosition) > 7) || (escorting && !fighting && _pose is Pose.Sit))
+        // Baú por perto: vai até lá e mostra.
+        if (!fighting && _chest == null) _chest = SpotChest();
+        if (_chest != null && (!IsInstanceValid(_chest) || _chest.Opened || fighting || _chest.GlobalPosition.DistanceTo(player.GlobalPosition) > 18)) _chest = null;
+        if (_chest != null)
+        {
+            escorting = false;
+            _anchor = OnFloor(_chest.GlobalPosition + (player.GlobalPosition - _chest.GlobalPosition).Normalized() * 1.3f);
+            _pose = Pose.Inspect;
+            _gait = Gait.Run;
+            _decide = 1;
+        }
+        else if (_scouting) escorting = fighting;
+        if (_decide <= 0 || (!escorting && _chest == null && _anchor.DistanceTo(player.GlobalPosition) > (_scouting ? 14 : 9)) || (escorting && !fighting && _pose is Pose.Sit))
         {
             Decide(fighting, escorting);
             if (escorting && !fighting) _pose = Pose.Look;
@@ -372,7 +424,7 @@ public partial class Goblin : Node3D
         if (escorting && _gait == Gait.Wobble) target += Right * (Mathf.Sin(_time * 2.6f) * 0.8f);
 
         var eye = Vector3.Up * 0.6f;
-        if (before.DistanceTo(player.GlobalPosition) > 12) GlobalPosition = target; // reaparece ao lado
+        if (before.DistanceTo(player.GlobalPosition) > 24) GlobalPosition = Beside(_escort.X, _escort.Y); // reaparece ao lado
         else
         {
             var aim = target;

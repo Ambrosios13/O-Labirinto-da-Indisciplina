@@ -58,6 +58,8 @@ public partial class SmokeTest : Node
         GD.Print($"  goblin passeou até {spread:F1} m de onde estava");
         var fingerprints = new HashSet<ulong>();
         bool bossTested = false;
+        var tested = new HashSet<int>();
+        await ItemsTest();
 
         while (true)
         {
@@ -74,8 +76,10 @@ public partial class SmokeTest : Node
 
             var arena = layout.Rooms.First(r => r.Kind == RoomKind.Arena);
             await WalkTo((arena.CenterX, arena.CenterY), label);
-            Check(IsInstanceValid(goblin) && goblin.GlobalPosition.DistanceTo(World.Player.GlobalPosition) < 8,
+            Check(IsInstanceValid(goblin) && goblin.GlobalPosition.DistanceTo(World.Player.GlobalPosition) < 25,
                 $"{label}: o goblin não acompanhou o jogador");
+            foreach (var other in World.BossNodes.OfType<Boss>().Where(b => tested.Add(b.BossId)).ToList())
+                await OtherBossTest(other);
             if (!bossTested)
             {
                 bossTested = true;
@@ -103,11 +107,66 @@ public partial class SmokeTest : Node
         GD.Print("  espada coletada");
     }
 
+    /// <summary>Cada boss novo acorda, fere um jogador parado, apanha e reinicia quando ele sai.</summary>
+    private async Task OtherBossTest(Boss boss)
+    {
+        var player = World.Player;
+        string name = Bosses.All[boss.BossId].Name;
+        player.Restore();
+        player.Teleport(boss.Home + new Vector3(0, 0, 8), 0);
+        int frames = 0;
+        for (; frames < 1800 && player.Health >= 100; frames++) await Frames(1);
+        Check(boss.Awake, $"{name}: não acordou");
+        Check(player.Health < 100, $"{name}: não feriu um jogador parado em 30 s");
+        player.Restore();
+        float before = boss.Health;
+        for (int i = 0; i < 12 && boss.Health >= before; i++)
+        {
+            boss.TakeHit(10, Vector3.Zero, false);
+            await Frames(20);
+            player.Restore();
+        }
+        Check(boss.Health < before, $"{name}: não recebeu dano");
+        player.Teleport(boss.Home + new Vector3(70, 0, 0), 0);
+        await Frames(10);
+        Check(!boss.Awake && boss.Health == boss.MaxHealth && !boss.Dead, $"{name}: não reiniciou");
+        player.Restore();
+        GD.Print($"  {name} verificado (feriu em {frames / 60f:F1} s)");
+    }
+
+    /// <summary>Baús, curativos e o mapa que se revela.</summary>
+    private async Task ItemsTest()
+    {
+        var player = World.Player;
+        var items = World.State.Items;
+        Check(items.Count(Item.Curativo) == 2, "itens: o jogo não começa com 2 curativos");
+        Check(World.Chests.Count > 10, $"itens: poucos baús no labirinto ({World.Chests.Count})");
+        var chest = World.Chests[0];
+        int total = items.Count(Item.Curativo) + items.Count(Item.Elixir) + items.Count(Item.Pedra);
+        player.Teleport(chest.GlobalPosition + chest.Basis.Z * -1.4f, 0);
+        await Frames(5);
+        Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.E, Pressed = true });
+        await Frames(5);
+        Check(chest.Opened, "itens: E não abriu o baú");
+        Check(items.Count(Item.Curativo) + items.Count(Item.Elixir) + items.Count(Item.Pedra) > total, "itens: o baú não deu nada");
+        player.Restore();
+        player.ReceiveHit(50, player.GlobalPosition + Vector3.Forward, true);
+        float hurt = player.Health;
+        int bandages = items.Count(Item.Curativo);
+        Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Q, Pressed = true });
+        await Frames(60);
+        Check(player.Health > hurt + 30 && items.Count(Item.Curativo) == bandages - 1, "itens: o curativo não curou");
+        player.Restore();
+        player.Teleport(Cave.SpawnPoint, 0);
+        await Frames(10);
+        GD.Print($"  baús: {World.Chests.Count} · curativo curou {player.Health - hurt:F0}");
+    }
+
     /// <summary>O Carcereiro acorda, fere, reinicia se o jogador foge, muda de fase e morre.</summary>
     private async Task BossTest()
     {
         var player = World.Player;
-        var boss = World.Boss;
+        var boss = World.Warden;
         Check(boss != null, "o Carcereiro não está na arena");
         if (boss == null) return;
 

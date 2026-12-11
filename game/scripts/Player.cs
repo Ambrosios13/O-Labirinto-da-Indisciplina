@@ -22,6 +22,12 @@ public partial class Player : CharacterBody3D
     private float _staminaCooldown, _rollTime = -1, _rollLength, _invulnerable, _trauma, _bob, _fovKick;
     private bool _backstep;
     private Vector3 _rollDirection, _knock;
+    // Efeitos de fora (bosses, poças): valem um quadro e são renovados por quem os causa.
+    private float _slow = 1, _slowNext = 1, _rollBuffer, _airTime, _vigor;
+    private Vector3 _pull, _pullNext;
+    /// <summary>Lentidão aplicada neste quadro (1 = normal).</summary>
+    public float SlowFactor => _slow;
+    public float MaxHealth => CombatRules.MaxHealth;
 
     public PlayerCombat Combat { get; private set; } = null!;
     public PlayerAvatar Avatar { get; private set; } = null!;
@@ -125,6 +131,35 @@ public partial class Player : CharacterBody3D
     /// <summary>Vira o corpo para onde a câmera olha (ao atacar ou bloquear).</summary>
     public void FaceCamera() => Rotation = new Vector3(0, _yaw, 0);
 
+    /// <summary>Deixa o jogador mais lento neste quadro (poça, bocejo).</summary>
+    public void Slow(float factor) => _slowNext = Mathf.Min(_slowNext, factor);
+    /// <summary>Arrasta o jogador neste quadro (sucção do Devorador).</summary>
+    public void Pull(Vector3 velocity) => _pullNext += velocity with { Y = 0 };
+
+    /// <summary>Dano contínuo, sem empurrão nem bloqueio (ácido). O rolamento protege.</summary>
+    public void Drain(float damage)
+    {
+        if (Dead || Invulnerable) return;
+        Health = Mathf.Max(0, Health - damage);
+        DamageFlash = Mathf.Max(DamageFlash, 0.35f);
+        if (Dead) Died?.Invoke();
+    }
+
+    public void Heal(float amount)
+    {
+        if (Dead) return;
+        Health = Mathf.Min(MaxHealth, Health + amount);
+        Effects.Burst(GetParent(), GlobalPosition + Vector3.Up, new Color("8cff9a"), 24, 3);
+    }
+
+    /// <summary>Elixir: fôlego cheio e recuperação muito mais rápida por um tempo.</summary>
+    public void Invigorate(float seconds)
+    {
+        Stamina = CombatRules.MaxStamina;
+        _vigor = seconds;
+    }
+    public float Vigor => _vigor;
+
     public bool SpendStamina(float amount)
     {
         if (Stamina < 1) return false; // basta ter algum fôlego: o último golpe sempre sai
@@ -194,7 +229,10 @@ public partial class Player : CharacterBody3D
     /// <summary>Rolamento na direção dada (invulnerável no começo). Sem direção, um passo rápido para trás.</summary>
     public bool Dodge(Vector3 direction)
     {
-        if (Dead || Rolling || !IsOnFloor() || !SpendStamina(CombatRules.DodgeStamina * (direction.LengthSquared() > 0.01f ? 1 : 0.6f))) return false;
+        // Encadeia: no fim de um rolamento já dá para começar outro.
+        bool chaining = Rolling && _rollTime / _rollLength > 0.78f;
+        if (Dead || (Rolling && !chaining) || _airTime > 0.15f || !SpendStamina(CombatRules.DodgeStamina * (direction.LengthSquared() > 0.01f ? 1 : 0.6f))) return false;
+        _rollBuffer = 0;
         _backstep = direction.LengthSquared() <= 0.01f;
         _rollDirection = _backstep ? -(Forward with { Y = 0 }).Normalized() : (direction with { Y = 0 }).Normalized();
         _rollLength = _backstep ? BackstepTime : CombatRules.DodgeDuration;
@@ -203,6 +241,8 @@ public partial class Player : CharacterBody3D
         if (!_backstep) Rotation = new Vector3(0, Mathf.Atan2(-_rollDirection.X, -_rollDirection.Z), 0);
         Combat.Reset();
         Sfx.Play(this, "dodge");
+        Effects.Burst(GetParent(), GlobalPosition + Vector3.Up * 0.2f, new Color("8a7d6c"), 14, 2.5f);
+        if (!_backstep) KickFov(5);
         return true;
     }
 
@@ -223,7 +263,8 @@ public partial class Player : CharacterBody3D
                 Combat.Reset();
                 break;
             case InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Space } when ControlsEnabled:
-                Dodge(InputDirection());
+                // Apertou cedo demais (no meio de outro rolamento): guarda o pedido por um instante.
+                if (!Dodge(InputDirection())) _rollBuffer = 0.25f;
                 break;
             case InputEventMouseButton { Pressed: true } when !captured:
                 Input.MouseMode = Input.MouseModeEnum.Captured;
@@ -245,8 +286,13 @@ public partial class Player : CharacterBody3D
     {
         float dt = (float)delta;
         _invulnerable -= dt;
+        _vigor -= dt;
+        (_slow, _slowNext) = (_slowNext, 1);
+        (_pull, _pullNext) = (_pullNext, Vector3.Zero);
+        _airTime = IsOnFloor() ? 0 : _airTime + dt;
+        if (_rollBuffer > 0 && (_rollBuffer -= dt) > 0 && ControlsEnabled && Stamina >= 1) Dodge(InputDirection());
         if ((_staminaCooldown -= dt) <= 0 && !Combat.Blocking && !Rolling)
-            Stamina = Mathf.Min(CombatRules.MaxStamina, Stamina + CombatRules.StaminaRegen * dt);
+            Stamina = Mathf.Min(CombatRules.MaxStamina, Stamina + CombatRules.StaminaRegen * (_vigor > 0 ? 2.5f : 1) * dt);
 
         var direction = Vector3.Zero;
         float speed = WalkSpeed;
@@ -261,7 +307,7 @@ public partial class Player : CharacterBody3D
         {
             direction = InputDirection();
             if (Input.IsPhysicalKeyPressed(Key.Shift)) speed = RunSpeed;
-            speed *= Combat.MoveFactor;
+            speed *= Combat.MoveFactor * _slow;
         }
 
         var velocity = Velocity;
@@ -271,10 +317,15 @@ public partial class Player : CharacterBody3D
         {
             _rollTime += dt;
             float progress = _rollTime / _rollLength;
-            // Arranque forte que perde força: percorre uns 4 m.
-            wanted = _rollDirection * (_backstep ? BackstepSpeed * (1 - progress) : CombatRules.DodgeSpeed * Mathf.Pow(Mathf.Max(0, 1 - progress), 0.6f));
+            // Velocidade cheia em dois terços do rolamento e freada no fim: uns 4,5 m, firme e legível.
+            float curve = 1 - Mathf.SmoothStep(0.62f, 1, progress) * 0.85f;
+            wanted = _rollDirection * (_backstep ? BackstepSpeed * (1 - progress) : CombatRules.DodgeSpeed * curve * Mathf.Lerp(1, _slow, 0.5f));
             accel = 400;
-            if (progress >= 1) _rollTime = -1;
+            if (progress >= 1)
+            {
+                _rollTime = -1;
+                if (!_backstep) Effects.Burst(GetParent(), GlobalPosition + Vector3.Up * 0.15f, new Color("8a7d6c"), 10, 2);
+            }
         }
         else
         {
@@ -286,8 +337,8 @@ public partial class Player : CharacterBody3D
         }
         var horizontal = new Vector3(velocity.X - _knock.X, 0, velocity.Z - _knock.Z).MoveToward(wanted, accel * dt);
         _knock = _knock.MoveToward(Vector3.Zero, 30 * dt);
-        velocity.X = horizontal.X + _knock.X;
-        velocity.Z = horizontal.Z + _knock.Z;
+        velocity.X = horizontal.X + _knock.X + _pull.X;
+        velocity.Z = horizontal.Z + _knock.Z + _pull.Z;
         velocity.Y = IsOnFloor() ? 0 : velocity.Y - Gravity * dt;
         Velocity = velocity;
         MoveAndSlide();

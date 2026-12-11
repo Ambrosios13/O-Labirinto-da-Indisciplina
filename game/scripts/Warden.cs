@@ -8,8 +8,10 @@ namespace Labirinto;
 /// O Carcereiro (a Raiva). Só o empurrão pode ser bloqueado ou aparado; varredura, esmagamento e
 /// investida exigem esquiva ou distância. Abaixo da metade da vida, a gaiola quebra.
 /// </summary>
-public partial class Warden : CharacterBody3D, IHittable
+public partial class Warden : CharacterBody3D, IHittable, IBoss
 {
+    public int BossId => 0;
+    public float MaxHealth => Bosses.FirstHealth;
     private enum State { Dormant, Intro, Approach, Windup, Active, Recover, Stunned, Breaking, Dead }
 
     private const float WalkSpeed = 3.4f, EnragedSpeed = 5.2f, ChargeSpeed = 17;

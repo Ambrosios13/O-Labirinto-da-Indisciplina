@@ -17,6 +17,7 @@ public sealed class GameState
     public int Generation { get; private set; }
     public bool HasSword { get; private set; }
     public bool Victory { get; private set; }
+    public Inventory Items { get; } = new();
 
     public int FirstDefeated => _defeated.Count(id => id < FirstBosses);
     public int FinalDefeated => _defeated.Count(id => id >= FirstBosses);

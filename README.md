@@ -23,12 +23,19 @@ Dê dois cliques em `jogar.cmd`. Para repetir um mapa específico:
 | Clique esquerdo | golpe leve; clique em sequência para o combo de 3 |
 | Segurar o clique | golpe forte |
 | Botão direito | bloquear; apertado no instante do ataque inimigo, apara: tempo lento, faíscas e o inimigo fica exposto |
-| Espaço | rolar na direção andada (invulnerável no começo); parado, um passo rápido para trás |
+| Espaço | rolar na direção andada (invulnerável no começo, encadeia no fim da rolada; apertado cedo, fica guardado); parado, um passo rápido para trás. Clique durante a rolada: golpe ao levantar |
+| E | abrir baú |
+| Q / R / F | curativo (cura 45) / elixir de fôlego (30 s de stamina rápida) / pedra de amolar (45 s de dano +35%) |
+| M | mapa grande (o minimapa fica sempre no canto) |
 | K | simular a derrota do boss da arena mais próxima |
 | F3 | seed, célula, FPS e tempos de geração |
 | Esc | soltar o mouse (clique para voltar) |
 
-Não há mapa para o jogador. Ele aparece (tecla M) apenas com `.\jogar.cmd -- --dev`.
+O mapa começa todo preto e se preenche com o caminho percorrido (salas aparecem inteiras; corredores vizinhos,
+apagados). A cada boss derrotado o labirinto muda, novos inimigos surgem e o mapa escurece de novo.
+
+Metade dos becos sem saída tem um **baú** (curativos são o item mais comum). Todo boss derrotado deixa um baú
+com dois curativos. O jogo começa com 2 curativos.
 
 ## Regras da partida
 
@@ -36,20 +43,26 @@ Não há mapa para o jogador. Ele aparece (tecla M) apenas com `.\jogar.cmd -- -
 2. Com a espada, surgem 3 bosses finais. É preciso derrotar **os três** para vencer. Sem a espada não há vitória.
 3. Os bosses têm dificuldade alta e comparável. O orçamento comum está em `game/scripts/progression/Bosses.cs`.
 
-| Boss | Estado |
-|---|---|
-| O Carcereiro (a Raiva) | pronto |
-| O Adiador, As Máscaras, O Devorador | marcador; derrote com K |
-| O Dorminhoco, O Espelho, O Colecionador (finais) | marcador; derrote com K |
+Cada boss tem um jeito próprio de atacar. Todos ficam furiosos abaixo da metade da vida.
 
-**Carcereiro:** só o empurrão pode ser bloqueado ou aparado. Varredura, esmagamento e investida exigem
-esquiva ou distância (a marca vermelha no chão mostra a área). Abaixo da metade da vida, a gaiola quebra.
-A investida que bate num pilar o deixa atordoado.
+| Boss | Natureza do ataque |
+|---|---|
+| O Carcereiro (a Raiva) | corpo a corpo pesado: só o empurrão pode ser aparado; a investida que bate num pilar o atordoa |
+| O Adiador (a Procrastinação) | atrasado: marca o chão (onde você está e onde vai estar) e as marcas explodem depois; foge quando você chega perto |
+| As Máscaras (a Distração) | engano: cria cópias falsas que também atiram (somem com um golpe), leque de máscaras e estocada em linha |
+| O Devorador (a Gula) | sucção: inala e puxa você para a boca da barriga; cospe ácido que vira poça lenta; barrigada em volta |
+| O Dorminhoco (a Preguiça, final) | ondas: o ronco solta anéis (atravesse rolando), bocejo que deixa lento, rola pela arena; cochila e fica exposto |
+| O Espelho (a Vaidade, final) | reflexo: enquanto brilha, devolve seus golpes; feixe de luz que varre, anel de estilhaços |
+| O Colecionador (a Ganância, final) | cobrança: chuva de moedas, chama esqueletos cobradores, gira o saco; a garra rouba um curativo |
+
+Código em `game/scripts/bosses/` (base comum em `Boss.cs`, perigos em `BossHazards.cs`); números em
+`game/scripts/progression/Bosses.cs`; modelos em `asset-studio/generators/bosses.js`.
 
 ## O goblin
 
 Ele fala quando você desperta e acompanha a exploração e as lutas. É imortal e não interfere: não tem
-vida nem colisão, não ataca e os inimigos o ignoram. Dá dicas sobre inimigos, o Carcereiro e a espada.
+vida nem colisão, não ataca e os inimigos o ignoram. Dá dicas sobre inimigos, cada boss e a espada.
+Explora por conta própria: corre na frente, entra em corredores laterais e aponta baús que vê.
 
 Anda de vários jeitos (saltitando, marchando, pé ante pé, cambaleando, correndo), passeia, senta, dança
 e se encolhe nas lutas. Tem mais de 150 falas e velhas canções do labirinto; aperte **T** para conversar.

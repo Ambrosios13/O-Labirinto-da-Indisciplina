@@ -76,7 +76,7 @@ public static class MazeBuilder
         AssetLibrary.Stone.SetShaderParameter("region_count", count);
     }
 
-    public static Node3D Build(MazeLayout layout, List<Vector3> lampAnchors)
+    public static Node3D Build(MazeLayout layout, List<Vector3> lampAnchors, List<(Vector3 Position, float Yaw, ulong Hash)>? chests = null)
     {
         var root = new Node3D { Name = "GeneratedMaze" };
         ApplyRegions(layout);
@@ -85,7 +85,7 @@ public static class MazeBuilder
         var shapes = new Shapes();
         for (int cy = 0; cy < layout.Height; cy += ChunkCells)
             for (int cx = 0; cx < layout.Width; cx += ChunkCells)
-                AddChunk(root, layout, cx, cy, shapes, lampAnchors);
+                AddChunk(root, layout, cx, cy, shapes, lampAnchors, chests);
 
         foreach (var room in layout.Rooms)
         {
@@ -138,7 +138,7 @@ public static class MazeBuilder
         public readonly BoxShape3D Arm = new() { Size = new Vector3(WallThickness, CorridorHeight, 2.5f) };
     }
 
-    private static void AddChunk(Node3D root, MazeLayout layout, int cx, int cy, Shapes shapes, List<Vector3> lampAnchors)
+    private static void AddChunk(Node3D root, MazeLayout layout, int cx, int cy, Shapes shapes, List<Vector3> lampAnchors, List<(Vector3, float, ulong)>? chests)
     {
         var center = CellToWorld(layout, cx + (ChunkCells - 1) / 2f, cy + (ChunkCells - 1) / 2f);
         var chunk = new Node3D { Position = center };
@@ -216,6 +216,14 @@ public static class MazeBuilder
                         : (hash >> 32) % 4 == 0 ? Props[(hash >> 40) % 3]
                         : Props[region % 3];
                     AddInstance(prop, new Transform3D(Basis.LookingAt(-facing, Vector3.Up), local - facing * (HalfWidth + 0.05f)));
+                }
+
+                // Baú no fundo de metade dos becos, de frente para a saída.
+                if (chests != null && System.Numerics.BitOperations.PopCount((uint)mask) == 1 && (hash >> 44) % 2 == 0)
+                {
+                    var (ox, oy) = Dir.Step(mask);
+                    var open = new Vector3(ox, 0, oy);
+                    chests.Add((center + local - open * 1.6f, Mathf.Atan2(-open.X, -open.Z), hash));
                 }
 
                 // Uma luminária a cada ~7 células, sempre encostada numa parede.

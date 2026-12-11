@@ -87,7 +87,7 @@ Check(!state.Defeat(6) && state.Defeat(4) && !state.Victory, "progressão: dois 
 Check(state.Defeat(5) && state.Victory && !state.ActiveBosses.Any(), "progressão: os três finais vencem");
 
 // Orçamento de dificuldade dos bosses.
-foreach (var attack in Labirinto.Bosses.Warden)
+foreach (var attack in Labirinto.Bosses.AllAttacks.SelectMany(list => list))
 {
     Check(attack.Windup >= Labirinto.Bosses.MinWindup, $"balanço: {attack.Name} avisa pouco");
     Check(attack.Damage >= Labirinto.Bosses.MinDamage && attack.Damage <= Labirinto.Bosses.MaxDamage, $"balanço: {attack.Name} fora da faixa de dano");
