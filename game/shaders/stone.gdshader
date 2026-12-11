@@ -48,17 +48,20 @@ void fragment() {
 	float paint = floor_face ? triplanar(ground_tex, world_pos * 0.28, weight) : triplanar(stone_tex, world_pos * 0.24, weight);
 
 	// Região: a arena mais próxima tinge a pedra, e a cor ficar forte avisa que ela está perto.
-	vec3 tint = vec3(0.62, 0.60, 0.72);
+	const vec3 neutral = vec3(0.56, 0.56, 0.58); // pedra cinza, quase sem cor
+	vec3 tint = neutral;
 	float strength = 0.0;
 	for (int i = 0; i < region_count; i++) {
 		float s = 1.0 - smoothstep(50.0, 170.0, distance(world_pos.xz, region_pos[i].xz));
 		if (s > strength) {
 			strength = s;
-			tint = mix(vec3(0.62, 0.60, 0.72), region_color[i], s);
+			tint = mix(neutral, region_color[i], s * 0.6);
 		}
 	}
 
-	vec3 color = COLOR.rgb * (0.35 + paint * 2.1) * mix(vec3(1.0), tint * 1.55, 0.75);
+	vec3 color = COLOR.rgb * (0.3 + paint * 1.35) * mix(vec3(1.0), tint * 1.2, 0.7);
+	float gray = dot(color, vec3(0.3, 0.59, 0.11));
+	color = mix(vec3(gray), color, 0.65); // dessatura a pintura: as cores ficam para as chamas
 	float patch = value_noise(world_pos.xz * 0.7 + world_pos.y * 0.9) + value_noise(world_pos.zx * 2.3) * 0.35;
 	// Duas oitavas finas esfarrapam a borda do musgo; os tufos variam de tom.
 	float fray = value_noise(world_pos.xz * 7.0 + world_pos.y * 5.0) - 0.5;
@@ -67,13 +70,21 @@ void fragment() {
 	float moss = smoothstep(floor_face ? 0.9 : 0.8, floor_face ? 1.08 : 0.94, patch) * (1.0 - smoothstep(0.1, 2.2, world_pos.y)) * (floor_face ? 0.5 : 1.0);
 	// Nas juntas o musgo se agarra mais que no topo da pedra.
 	moss = clamp(moss * (1.45 - paint), 0.0, 1.0);
-	color = mix(color, mix(vec3(0.09, 0.17, 0.02), vec3(0.19, 0.31, 0.05), tuft * tuft) * (0.5 + paint), moss);
+	color = mix(color, mix(vec3(0.07, 0.1, 0.06), vec3(0.15, 0.2, 0.1), tuft * tuft) * (0.5 + paint), moss);
 	// Base das paredes um pouco mais escura: assenta a parede no chão.
 	if (!floor_face) color *= mix(0.72, 1.0, smoothstep(0.0, 0.9, world_pos.y));
+
+	// Umidade: manchas estáveis no mundo; a base das paredes escorre, o chão junta poças.
+	float wet = smoothstep(0.52, 0.7, value_noise(world_pos.xz * 0.18 + 3.1) * 0.75 + value_noise(world_pos.xz * 0.9) * 0.25);
+	if (!floor_face) wet = max(wet * 0.6, 1.0 - smoothstep(0.0, 1.4, world_pos.y)) * 0.8;
+	float puddle = floor_face ? smoothstep(0.78, 0.84, value_noise(world_pos.xz * 0.22 + 7.7)) : 0.0;
+	color *= mix(1.0, 0.68, max(wet, puddle));
 
 	ALBEDO = color;
 	float near = 1.0 - smoothstep(14.0, 40.0, -VERTEX.z); // longe, o relevo só cintilaria
 	NORMAL = bump(NORMAL, VERTEX, (paint + moss * tuft * 0.5) * 0.045 * near);
-	ROUGHNESS = floor_face ? mix(0.62, 0.95, smoothstep(0.35, 0.6, value_noise(world_pos.xz * 0.35))) : 0.85;
-	SPECULAR = 0.35;
+	float dry = floor_face ? mix(0.78, 0.95, smoothstep(0.35, 0.6, value_noise(world_pos.xz * 0.35))) : 0.88;
+	ROUGHNESS = mix(mix(dry, 0.4, wet), 0.1, puddle);
+	SPECULAR = mix(0.35, 0.55, max(wet, puddle));
+	METALLIC = 0.0;
 }

@@ -65,6 +65,7 @@ public partial class WorldManager : Node3D
 
         if (args.Contains("--smoke-test")) AddChild(new SmokeTest { World = this });
         if (args.Contains("--screenshots")) AddChild(new ScreenshotTour { World = this });
+        if (args.Contains("--benchmark")) AddChild(new Benchmark { World = this });
     }
 
     private void BuildMaze()
@@ -266,18 +267,28 @@ public partial class WorldManager : Node3D
                 BackgroundMode = Environment.BGMode.Color,
                 BackgroundColor = new Color("05060a"),
                 AmbientLightSource = Environment.AmbientSource.Color,
-                AmbientLightColor = new Color("7a6f95"),
-                AmbientLightEnergy = 0.8f,
+                // Pouca luz ambiente: quem ilumina são as chamas, e o escuro entre elas pesa.
+                AmbientLightColor = new Color("6f7788"),
+                AmbientLightEnergy = 0.32f,
                 FogEnabled = true,
-                FogLightColor = new Color("14101c"),
-                FogDensity = 0.016f,
+                FogLightColor = new Color("0d0f14"),
+                FogDensity = 0.014f,
+                // Névoa volumétrica: as chamas ganham halo e o ar do labirinto fica denso.
+                VolumetricFogEnabled = true,
+                VolumetricFogDensity = 0.016f,
+                VolumetricFogAlbedo = new Color("b8b4ac"),
+                VolumetricFogLength = 48,
+                VolumetricFogAnisotropy = 0.45f,
                 GlowEnabled = true,
-                GlowBloom = 0.04f,
+                GlowIntensity = 0.9f,
+                GlowBloom = 0.08f,
+                GlowHdrThreshold = 0.9f,
                 SsaoEnabled = true,
-                SsaoRadius = 0.7f,
-                SsaoIntensity = 1.6f,
-                SsaoLightAffect = 0.15f,
-                TonemapMode = Environment.ToneMapper.Filmic,
+                SsaoRadius = 1.4f,
+                SsaoIntensity = 2.2f,
+                SsaoLightAffect = 0.2f,
+                TonemapMode = Environment.ToneMapper.Agx,
+                TonemapExposure = 1.15f,
             },
         });
     }

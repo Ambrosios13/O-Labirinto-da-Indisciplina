@@ -8,13 +8,13 @@ const HIDE = 0x9a3b34, HIDE_DARK = 0x5e2428, IRON = 0x5d626e, RUST = 0x7a4a30, L
 const ball = (b, position, scale, color, material = 'skin', lumpy = 0.2) =>
   b.add(new THREE.IcosahedronGeometry(1, 1), { position, scale, color, material, lumpy });
 const limb = (b, position, rotation, top, bottom, length, color) =>
-  b.add(new THREE.CylinderGeometry(top, bottom, length, 6), { position, rotation, color, material: 'skin' });
+  b.add(new THREE.CylinderGeometry(top, bottom, length, 10, 4), { position, rotation, color, material: 'skin', lumpy: 0.06 });
 const spike = (b, position, rotation, radius, length, color, material = 'skin') =>
-  b.add(new THREE.ConeGeometry(radius, length, 4), { position, rotation, color, material });
+  b.add(new THREE.ConeGeometry(radius, length, 6), { position, rotation, color, material });
 
 /** Brutamontes de uns 3,4 m com a cabeça numa gaiola de ferro. */
 export function buildWarden() {
-  const body = new MeshBuilder(91); // origem no quadril
+  const body = new MeshBuilder(91, { smooth: true }); // origem no quadril
   ball(body, [0, 0.75, 0], [0.85, 0.8, 0.55], HIDE);
   ball(body, [0, 0.22, -0.05], [0.62, 0.45, 0.45], HIDE_DARK);
   ball(body, [0, 1.12, 0.22], [0.9, 0.5, 0.45], HIDE_DARK);
@@ -35,7 +35,7 @@ export function buildWarden() {
     }
   };
 
-  const head = new MeshBuilder(93); // origem no pescoço
+  const head = new MeshBuilder(93, { smooth: true }); // origem no pescoço
   face(head);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
@@ -44,23 +44,23 @@ export function buildWarden() {
   for (const y of [-0.34, 0.58]) head.add(new THREE.TorusGeometry(0.5, 0.06, 4, 12), { position: [0, y, -0.05], rotation: [Math.PI / 2, 0, 0], color: RUST, material: 'metal' });
   head.add(new THREE.ConeGeometry(0.5, 0.35, 8), { position: [0, 0.76, -0.05], color: RUST, material: 'metal' });
 
-  const free = new MeshBuilder(93); // segunda fase: gaiola quebrada
+  const free = new MeshBuilder(93, { smooth: true }); // segunda fase: gaiola quebrada
   face(free);
   for (const side of [-1, 1]) spike(free, [side * 0.27, 0.46, -0.05], [0, 0, side * -0.55], 0.11, 0.55, TOOTH);
   free.add(new THREE.TorusGeometry(0.42, 0.06, 4, 10, Math.PI * 1.2), { position: [0, -0.3, -0.02], rotation: [Math.PI / 2, 0, 0.4], color: RUST, material: 'metal' });
 
-  const arm = new MeshBuilder(95); // origem no ombro
+  const arm = new MeshBuilder(95, { smooth: true }); // origem no ombro
   limb(arm, [0, -0.4, 0], [0, 0, 0], 0.27, 0.2, 0.85, HIDE);
   limb(arm, [0, -1.15, -0.06], [0.1, 0, 0], 0.22, 0.31, 0.8, HIDE_DARK);
   arm.add(new THREE.CylinderGeometry(0.34, 0.34, 0.26, 8), { position: [0, -1.4, -0.09], color: IRON, material: 'metal' });
   ball(arm, [0, -1.68, -0.1], [0.3, 0.28, 0.3], HIDE);
 
-  const leg = new MeshBuilder(97); // origem na virilha
+  const leg = new MeshBuilder(97, { smooth: true }); // origem na virilha
   limb(leg, [0, -0.38, 0], [0.1, 0, 0], 0.32, 0.24, 0.75, HIDE_DARK);
   limb(leg, [0, -0.95, 0.03], [-0.1, 0, 0], 0.24, 0.2, 0.6, HIDE);
   leg.add(new THREE.BoxGeometry(0.5, 0.24, 0.7), { position: [0, -1.23, -0.12], color: LEATHER, material: 'skin', lumpy: 0.1 });
 
-  const bomb = new MeshBuilder(99); // bola da corrente, origem no centro
+  const bomb = new MeshBuilder(99, { smooth: true }); // bola da corrente, origem no centro
   bomb.add(new THREE.IcosahedronGeometry(0.46, 1), { color: IRON, material: 'metal', lumpy: 0.1 });
   for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
     const turn = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, y, z)));
@@ -120,7 +120,7 @@ export function buildWarden() {
 
 /** A Espada do Discernimento, com o braço do jogador. Origem no punho. */
 export function buildSword() {
-  const b = new MeshBuilder(111);
+  const b = new MeshBuilder(111, { smooth: true });
   // A mão agora é a do herói (terceira pessoa): a arma vem sozinha.
   const gold = 0xffc94a, steel = 0xeef4ff;
   limb(b, [0, 0, 0], [0, 0, 0], 0.022, 0.024, 0.22, 0x2b2350);

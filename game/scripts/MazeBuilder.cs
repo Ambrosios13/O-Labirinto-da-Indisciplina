@@ -88,8 +88,38 @@ public static class MazeBuilder
                 AddChunk(root, layout, cx, cy, shapes, lampAnchors);
 
         foreach (var room in layout.Rooms)
+        {
+            AddRoomOccluder(root, layout, room);
             if (room.Kind == RoomKind.Arena) AddArena(root, layout, room);
+        }
         return root;
+    }
+
+    /// <summary>
+    /// As paredes de uma sala (gruta ou arena) escondem os corredores atrás delas. Quadriláteros 0,5 m
+    /// para fora da parede, na rocha, com 6 m livres em volta de cada porta (portas no meio de cada lado).
+    /// </summary>
+    private static void AddRoomOccluder(Node3D root, MazeLayout layout, Room room)
+    {
+        float half = room.Size * layout.Config.CellSize / 2 + 0.5f, height = 12, door = 3;
+        var vertices = new List<Vector3>();
+        var indices = new List<int>();
+        for (int quarter = 0; quarter < 4; quarter++)
+        {
+            var basis = new Basis(Vector3.Up, -quarter * Mathf.Pi / 2);
+            foreach (var (from, to) in new[] { (-half, -door), (door, half) })
+            {
+                int first = vertices.Count;
+                vertices.Add(basis * new Vector3(from, 0, -half));
+                vertices.Add(basis * new Vector3(to, 0, -half));
+                vertices.Add(basis * new Vector3(to, height, -half));
+                vertices.Add(basis * new Vector3(from, height, -half));
+                indices.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
+            }
+        }
+        var occluder = new ArrayOccluder3D();
+        occluder.SetArrays(vertices.ToArray(), indices.ToArray());
+        root.AddChild(new OccluderInstance3D { Occluder = occluder, Position = CellToWorld(layout, room.CenterX, room.CenterY), Name = $"Occluder{room.Kind}{room.BossId}" });
     }
 
     private static void AddGround(Node3D root, MazeLayout layout)
@@ -115,6 +145,19 @@ public static class MazeBuilder
         var body = new StaticBody3D();
         chunk.AddChild(body);
         var instances = new Dictionary<string, List<Transform3D>>();
+        var occluderVertices = new List<Vector3>();
+        var occluderIndices = new List<int>();
+
+        // Oclusor: um quadrilátero vertical na face de trás da parede (dentro da rocha), nunca nas passagens.
+        void AddOccluder(Vector3 from, Vector3 to)
+        {
+            int first = occluderVertices.Count;
+            occluderVertices.Add(from);
+            occluderVertices.Add(to);
+            occluderVertices.Add(to + Vector3.Up * CorridorHeight);
+            occluderVertices.Add(from + Vector3.Up * CorridorHeight);
+            occluderIndices.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
+        }
 
         void AddInstance(string name, Transform3D transform)
         {
@@ -146,14 +189,19 @@ public static class MazeBuilder
                 {
                     var basis = new Basis(Vector3.Up, -quarter * Mathf.Pi / 2);
                     Transform3D At(float px, float pz) => new(basis, local + basis * new Vector3(px, CorridorHeight / 2, pz));
+                    Vector3 Floor(float px, float pz) => local + basis * new Vector3(px, 0, pz);
+                    const float back = HalfWidth + WallThickness, edge = 5f;
                     if ((mask & (1 << quarter)) != 0)
                     {
                         AddBox(shapes.Arm, At(-HalfWidth - WallThickness / 2, -3.75f));
                         AddBox(shapes.Arm, At(HalfWidth + WallThickness / 2, -3.75f));
+                        AddOccluder(Floor(-back, -back), Floor(-back, -edge));
+                        AddOccluder(Floor(back, -back), Floor(back, -edge));
                     }
                     else
                     {
                         AddBox(shapes.Closed, At(0, -HalfWidth - WallThickness / 2));
+                        AddOccluder(Floor(-back, -back), Floor(back, -back));
                         closedSide = 1 << quarter;
                     }
                 }
@@ -193,6 +241,13 @@ public static class MazeBuilder
             chunk.AddChild(new MultiMeshInstance3D { Multimesh = multimesh, VisibilityRangeEnd = VisibleDistance });
         }
 
+        if (occluderVertices.Count > 0)
+        {
+            var occluder = new ArrayOccluder3D();
+            occluder.SetArrays(occluderVertices.ToArray(), occluderIndices.ToArray());
+            chunk.AddChild(new OccluderInstance3D { Occluder = occluder });
+        }
+
         if (instances.Count == 0) chunk.Free();
         else root.AddChild(chunk);
     }
@@ -204,9 +259,16 @@ public static class MazeBuilder
         arena.Position = CellToWorld(layout, room.CenterX, room.CenterY);
         arena.SetMeta("boss_id", room.BossId);
 
-        arena.AddChild(RoomFactory.Light(new Vector3(0, 8, 0), RegionColors[room.BossId % RegionColors.Length], 40, 5));
+        // Uma luz forte de cima, com sombra, recorta o boss; os cantos só sugerem a sala.
+        var top = RoomFactory.Light(new Vector3(0, 9, 0), RegionColors[room.BossId % RegionColors.Length], 42, 3.6f, true);
+        top.LightVolumetricFogEnergy = 0.35f; // sala grande: névoa forte demais apaga o boss
+        arena.AddChild(top);
         foreach (var corner in new[] { new Vector3(-22, 5, 0), new Vector3(22, 5, 0), new Vector3(0, 5, -22), new Vector3(0, 5, 22) })
-            arena.AddChild(RoomFactory.Light(corner, new Color("5f7dd0"), 32, 3.5f));
+        {
+            var brazier = RoomFactory.Light(corner, new Color("ff8a3c"), 22, 1.6f);
+            Flicker.Add(brazier, 0.1f);
+            arena.AddChild(brazier);
+        }
 
         // Bosses prontos são criados pelo WorldManager; os outros têm um marcador provisório.
         if (Bosses.All[room.BossId].Implemented)

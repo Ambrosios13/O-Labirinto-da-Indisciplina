@@ -10,12 +10,12 @@ public partial class Cave : Node3D
     public override void _Ready()
     {
         AddChild(RoomFactory.Create("cave", 30));
-        AddChild(RoomFactory.Light(new Vector3(0, 7, 0), new Color("9a6dff"), 22, 2.2f));
+        AddChild(RoomFactory.Light(new Vector3(0, 7, 0), new Color("6c7ee0"), 22, 1.8f, true));
         for (int quarter = 0; quarter < 4; quarter++)
         {
             var position = new Vector3(0, 3.6f, -13).Rotated(Vector3.Up, -quarter * Mathf.Pi / 2);
             {
-            var torch = RoomFactory.Light(position, new Color("ffb45e"), 13, 1.8f);
+            var torch = RoomFactory.Light(position, new Color("ff9a45"), 12, 1.7f);
             Flicker.Add(torch);
             AddChild(torch);
         }

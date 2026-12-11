@@ -9,17 +9,16 @@ import { materials, colors } from '../../materials/palette.js';
 function refine(geometry, material) {
   if (material.startsWith('crystal')) return geometry;
   const p = geometry.parameters, rock = material === 'rock';
-  const more = (n) => Math.round(n * 1.6);
+  const more = (n) => Math.round(n * (rock ? 1.6 : 2));
   switch (geometry.type) {
     case 'IcosahedronGeometry':
       return new THREE.IcosahedronGeometry(p.radius, p.detail + 1);
     case 'ConeGeometry':
-      if (rock && p.radius > 1) return geometry;
-      return new THREE.ConeGeometry(p.radius, p.height, p.radialSegments + (rock ? 2 : 3), 2);
+      return new THREE.ConeGeometry(p.radius, p.height, p.radialSegments + (rock ? 3 : 4), rock ? 3 : 2);
     case 'CylinderGeometry':
-      // Em pedra, só os cilindros com muitos lados (pedestais); pilares e monólito não.
-      if (rock && p.radialSegments < 8) return geometry;
-      return new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, more(p.radialSegments), p.radialSegments < 8 ? 2 : 1, p.openEnded, p.thetaStart, p.thetaLength);
+      // Pilares de pedra ganham anéis na altura: a deformação vira pedra lascada, não um tubo liso.
+      return new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, more(p.radialSegments),
+        rock ? Math.max(3, Math.round(p.height / 1.2)) : p.radialSegments < 8 ? 2 : 1, p.openEnded, p.thetaStart, p.thetaLength);
     case 'TorusGeometry':
       return new THREE.TorusGeometry(p.radius, p.tube, p.radialSegments + 2, more(p.tubularSegments), p.arc);
     case 'SphereGeometry':
@@ -27,6 +26,39 @@ function refine(geometry, material) {
     default:
       return geometry;
   }
+}
+
+/**
+ * Normais suaves com quinas: cada vértice faz a média das faces vizinhas (no mesmo ponto)
+ * que não dobram mais que `crease`. Precisão de 0,1 mm, para os detalhes miúdos dos rostos.
+ */
+function creasedNormals(geometry, crease) {
+  const position = geometry.getAttribute('position');
+  const limit = Math.cos(crease);
+  const faces = [], byPoint = new Map();
+  const key = (i) => `${Math.round(position.getX(i) * 1e4)},${Math.round(position.getY(i) * 1e4)},${Math.round(position.getZ(i) * 1e4)}`;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < position.count; i += 3) {
+    a.fromBufferAttribute(position, i); b.fromBufferAttribute(position, i + 1); c.fromBufferAttribute(position, i + 2);
+    const normal = new THREE.Vector3().crossVectors(c.clone().sub(b), a.clone().sub(b));
+    const area = normal.length();
+    faces.push(area > 0 ? normal.divideScalar(area) : normal);
+    for (let k = 0; k < 3; k++) {
+      const id = key(i + k);
+      if (!byPoint.has(id)) byPoint.set(id, []);
+      byPoint.get(id).push(i / 3);
+    }
+  }
+  const normals = new Float32Array(position.count * 3), sum = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const own = faces[Math.floor(i / 3)];
+    sum.set(0, 0, 0);
+    for (const face of byPoint.get(key(i))) if (faces[face].dot(own) >= limit) sum.add(faces[face]);
+    if (sum.lengthSq() === 0) sum.copy(own);
+    sum.normalize();
+    normals.set([sum.x, sum.y, sum.z], i * 3);
+  }
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
 }
 
 export function makeRandom(seed) {
@@ -46,7 +78,9 @@ export function makeRandom(seed) {
  * facetado (glTF não transporta a opção "flatShading").
  */
 export class MeshBuilder {
-  constructor(seed) {
+  /** smooth: personagens. Normais suaves (quinas acima de 45° continuam vivas) e quase sem variação de tom. */
+  constructor(seed, { smooth = false } = {}) {
+    this.smooth = smooth;
     this.random = makeRandom(seed);
     this.buckets = new Map();
   }
@@ -54,6 +88,7 @@ export class MeshBuilder {
   triangle(a, b, c, color, material = 'rock', jitter = 0.18) {
     let bucket = this.buckets.get(material);
     if (!bucket) this.buckets.set(material, (bucket = { positions: [], colors: [] }));
+    if (this.smooth) jitter = 0.04;
     const shade = 1 - jitter / 2 + this.random() * jitter;
     const tint = new THREE.Color(color).multiplyScalar(shade);
     for (const v of [a, b, c]) {
@@ -69,30 +104,46 @@ export class MeshBuilder {
   rockSurface({ origin, u, v, inward, depth = 0.6, color, cell = 1.2 }) {
     const segU = Math.max(2, Math.round(u.length() / (cell * 0.82)));
     const segV = Math.max(2, Math.round(v.length() / (cell * 0.82)));
-    const grid = [];
+    // Grade grossa: a forma das pedras grandes (mesmos sorteios de antes).
+    const coarse = [];
     for (let i = 0; i <= segU; i++) {
-      grid.push([]);
+      coarse.push([]);
       for (let j = 0; j <= segV; j++) {
         const edge = i === 0 || j === 0 || i === segU || j === segV;
-        const push = edge ? 0 : this.random() * depth;
-        const slideU = edge ? 0 : ((this.random() - 0.5) * 0.6) / segU;
-        const slideV = edge ? 0 : ((this.random() - 0.5) * 0.6) / segV;
+        coarse[i].push({
+          push: edge ? 0 : this.random() * depth,
+          slideU: edge ? 0 : ((this.random() - 0.5) * 0.6) / segU,
+          slideV: edge ? 0 : ((this.random() - 0.5) * 0.6) / segV,
+        });
+      }
+    }
+    // Grade fina (2x): interpola a grossa e acrescenta relevo miúdo; as bordas seguem planas para encaixar.
+    const fine = 2, fu = segU * fine, fv = segV * fine;
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const grid = [];
+    for (let i = 0; i <= fu; i++) {
+      grid.push([]);
+      for (let j = 0; j <= fv; j++) {
+        const ci = Math.min(Math.floor(i / fine), segU - 1), cj = Math.min(Math.floor(j / fine), segV - 1);
+        const ti = i / fine - ci, tj = j / fine - cj;
+        const at = (key) => lerp(lerp(coarse[ci][cj][key], coarse[ci + 1][cj][key], ti), lerp(coarse[ci][cj + 1][key], coarse[ci + 1][cj + 1][key], ti), tj);
+        const edge = i === 0 || j === 0 || i === fu || j === fv;
+        const detail = edge ? 0 : (this.random() - 0.35) * depth * 0.28;
         grid[i].push(
           origin.clone()
-            .addScaledVector(u, i / segU + slideU)
-            .addScaledVector(v, j / segV + slideV)
-            .addScaledVector(inward, -push),
+            .addScaledVector(u, i / fu + at('slideU'))
+            .addScaledVector(v, j / fv + at('slideV'))
+            .addScaledVector(inward, -Math.max(0, at('push') + detail)),
         );
       }
     }
     const flip = new THREE.Vector3().crossVectors(u, v).dot(inward) < 0;
     const face = (a, b, c) => {
-      if ((a.y + b.y + c.y) / 3 < 1.4) this.random(); // mantém a sequência de sorteios
       if (flip) this.triangle(a, c, b, color);
       else this.triangle(a, b, c, color);
     };
-    for (let i = 0; i < segU; i++) {
-      for (let j = 0; j < segV; j++) {
+    for (let i = 0; i < fu; i++) {
+      for (let j = 0; j < fv; j++) {
         const a = grid[i][j], b = grid[i + 1][j], c = grid[i + 1][j + 1], d = grid[i][j + 1];
         if (this.random() < 0.5) { face(a, b, c); face(a, c, d); }
         else { face(a, b, d); face(b, c, d); }
@@ -138,7 +189,7 @@ export class MeshBuilder {
 
   /** Caixa com as quinas lascadas. */
   block(width, height, depth, radius, options) {
-    this.add(new RoundedBoxGeometry(width, height, depth, 2, radius), options);
+    this.add(new RoundedBoxGeometry(width, height, depth, 3, radius), options);
   }
 
   boulder(x, y, z, radius, color = colors.stone) {
@@ -176,6 +227,7 @@ export class MeshBuilder {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(vertexColors, 3));
     geometry.computeVertexNormals();
+    if (this.smooth) creasedNormals(geometry, Math.PI / 4);
     const mesh = new THREE.Mesh(geometry, used.length === 1 ? used[0] : used);
     if (used.length === 1) geometry.clearGroups();
     mesh.name = name;

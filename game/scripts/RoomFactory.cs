@@ -27,12 +27,15 @@ public static class RoomFactory
         return room;
     }
 
-    public static OmniLight3D Light(Vector3 position, Color color, float range, float energy) => new()
+    public static OmniLight3D Light(Vector3 position, Color color, float range, float energy, bool shadows = false) => new()
     {
         Position = position,
         LightColor = color,
         OmniRange = range,
         LightEnergy = energy,
+        ShadowEnabled = shadows,
+        ShadowBias = 0.06f,
+        ShadowNormalBias = 1.5f,
         DistanceFadeEnabled = true,
         DistanceFadeBegin = 90,
         DistanceFadeLength = 30,

@@ -66,7 +66,7 @@ public partial class Player : CharacterBody3D
         Avatar = new PlayerAvatar();
         AddChild(Avatar);
         // Lanterna do herói: garante leitura do espaço longe das luminárias.
-        AddChild(new OmniLight3D { Position = new Vector3(0.5f, 2.5f, -0.6f), OmniRange = 18, LightEnergy = 1.6f, LightColor = new Color("ffd9a8"), OmniAttenuation = 1.2f });
+        AddChild(new OmniLight3D { Position = new Vector3(0.5f, 2.5f, -0.6f), OmniRange = 8, LightEnergy = 0.9f, LightColor = new Color("ffd9a8"), OmniAttenuation = 1.5f, ShadowEnabled = true, ShadowBias = 0.06f });
 
         // Câmera: fora da hierarquia de rotação do corpo, segue só a posição.
         _rig = new Node3D { TopLevel = true };

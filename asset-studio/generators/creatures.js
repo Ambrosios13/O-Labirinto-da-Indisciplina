@@ -9,9 +9,9 @@ const SKIN = 0x7fae3c, SKIN_DARK = 0x4d6b2a, CLOTH = 0x8a2f55, TOOTH = 0xd9d2a8,
 const ball = (b, position, scale, color, material = 'skin', lumpy = 0.22) =>
   b.add(new THREE.IcosahedronGeometry(1, 1), { position, scale, color, material, lumpy });
 const limb = (b, position, rotation, top, bottom, length, color) =>
-  b.add(new THREE.CylinderGeometry(top, bottom, length, 6), { position, rotation, color, material: 'skin' });
+  b.add(new THREE.CylinderGeometry(top, bottom, length, 10, 4), { position, rotation, color, material: 'skin', lumpy: 0.06 });
 const spike = (b, position, rotation, radius, length, color, material = 'skin') =>
-  b.add(new THREE.ConeGeometry(radius, length, 4), { position, rotation, color, material });
+  b.add(new THREE.ConeGeometry(radius, length, 6), { position, rotation, color, material });
 
 const HAND = 0x9a7664, WRAP = 0x3d2a22, TRIM = 0xc9904a;
 
@@ -43,13 +43,13 @@ export function wraps(b, from, count, step, radius, color = WRAP) {
 
 /** Rastejante: o inimigo ralé. Corcunda, cabeçudo, braços longos. */
 export function buildRastejante() {
-  const body = new MeshBuilder(41); // origem no quadril
+  const body = new MeshBuilder(41, { smooth: true }); // origem no quadril
   ball(body, [0, 0.28, 0.03], [0.27, 0.36, 0.24], SKIN);
   ball(body, [0, 0.46, 0.16], [0.24, 0.22, 0.22], SKIN_DARK);
   ball(body, [0, 0.0, 0], [0.24, 0.17, 0.2], CLOTH);
   for (let i = 0; i < 4; i++) spike(body, [0, 0.66 - i * 0.12, 0.3 + (i === 0 ? -0.02 : 0.04)], [1.1, 0, 0], 0.05, 0.2, TOOTH);
 
-  const head = new MeshBuilder(43); // origem no pescoço
+  const head = new MeshBuilder(43, { smooth: true }); // origem no pescoço
   ball(head, [0, 0.14, -0.06], [0.27, 0.21, 0.24], SKIN);
   ball(head, [0, 0.0, -0.14], [0.22, 0.09, 0.17], SKIN_DARK);
   ball(head, [-0.1, 0.19, -0.27], [0.075, 0.085, 0.05], 0xfff06a, 'eye', 0);
@@ -58,13 +58,13 @@ export function buildRastejante() {
   spike(head, [0.32, 0.2, 0], [0, 0, -1.25], 0.07, 0.36, SKIN);
   for (let i = -2; i <= 2; i++) spike(head, [i * 0.065, 0.06, -0.29 + Math.abs(i) * 0.02], [Math.PI, 0, 0], 0.022, 0.07, TOOTH);
 
-  const arm = new MeshBuilder(47); // origem no ombro; pende para baixo
+  const arm = new MeshBuilder(47, { smooth: true }); // origem no ombro; pende para baixo
   limb(arm, [0, -0.2, 0], [0, 0, 0], 0.085, 0.055, 0.42, SKIN);
   limb(arm, [0, -0.55, -0.06], [0.3, 0, 0], 0.06, 0.09, 0.4, SKIN_DARK);
   ball(arm, [0, -0.78, -0.13], [0.1, 0.09, 0.11], SKIN);
   for (let i = -1; i <= 1; i++) spike(arm, [i * 0.055, -0.87, -0.2], [-2.5, 0, 0], 0.022, 0.17, TOOTH);
 
-  const leg = new MeshBuilder(53); // origem na virilha
+  const leg = new MeshBuilder(53, { smooth: true }); // origem na virilha
   limb(leg, [0, -0.18, -0.03], [0.35, 0, 0], 0.11, 0.07, 0.4, SKIN_DARK);
   limb(leg, [0, -0.46, 0.0], [-0.3, 0, 0], 0.065, 0.05, 0.32, SKIN);
   ball(leg, [0, -0.61, -0.09], [0.09, 0.05, 0.17], PINK);
@@ -88,7 +88,7 @@ export function buildRastejante() {
 
 /** Arma do jogador vista em primeira pessoa: braço, mão e cutelo de pedra. Origem no punho. */
 export function buildWeapon() {
-  const b = new MeshBuilder(61);
+  const b = new MeshBuilder(61, { smooth: true });
   // A mão agora é a do herói (terceira pessoa): a arma vem sozinha.
   limb(b, [0, 0.14, 0], [0, 0, 0], 0.025, 0.031, 0.5, 0x6b4a2c);
   wraps(b, -0.095, 3, 0.017, 0.032);

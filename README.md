@@ -115,6 +115,15 @@ npm --prefix asset-studio run build
 | `game/shaders` | pedra pintada, contorno de tinta e filtro de tela |
 | `game/scripts/GameState.cs` | bosses derrotados e seeds, só em memória |
 
+## Desempenho
+
+```powershell
+.\godot.cmd --path game --resolution 1920x1080 -- --benchmark --seed 1
+```
+
+Mede vistas fixas (gruta, os 4 corredores retos mais longos, arena e uma horda): média e p95 do tempo de quadro, GPU, draw calls.
+Resultado também em `user://benchmark.txt`. Paredes de corredor e de sala geram oclusores (`MazeBuilder`), e o LOD vale à distância.
+
 ## Decisões provisórias (fáceis de mudar)
 
 - Câmera em terceira pessoa (distância e ombro no topo de `game/scripts/Player.cs`).

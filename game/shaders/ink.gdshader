@@ -4,7 +4,8 @@ render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, fog_
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
-uniform float thickness = 1.5; // em pixels a 900 linhas
+uniform float thickness = 1.0; // em pixels a 900 linhas
+uniform float ink_strength : hint_range(0.0, 1.0) = 0.35; // só um traço: silhueta sem cara de desenho
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -28,5 +29,5 @@ void fragment() {
 	float edge = smoothstep(0.01, 0.055, crease / max(center, 0.0001));
 	edge *= smoothstep(0.012, 0.08, center); // some na distância
 	vec3 color = texture(screen_tex, SCREEN_UV).rgb;
-	ALBEDO = mix(color, color * 0.12 + vec3(0.006, 0.003, 0.016), edge * 0.92);
+	ALBEDO = mix(color, color * 0.12 + vec3(0.006, 0.003, 0.016), edge * ink_strength);
 }

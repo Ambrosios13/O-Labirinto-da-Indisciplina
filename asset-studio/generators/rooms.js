@@ -155,7 +155,7 @@ export function buildPortal(seed) {
 export function buildLamp(seed) {
   const builder = new MeshBuilder(seed);
   builder.add(new THREE.BoxGeometry(0.5, 0.12, 0.5), { position: [0, 0, 0.2], color: colors.metal, material: 'metal' });
-  builder.crystalCluster(0, 0.06, 0.24, 0.55, 'crystal_green');
+  builder.crystalCluster(0, 0.06, 0.24, 0.55, 'crystal_amber');
   // Espelho de ferro na parede, escora e garras segurando o cristal.
   builder.block(0.34, 0.46, 0.06, 0.02, { position: [0, -0.16, 0.03], color: colors.metal, material: 'metal' });
   builder.add(new THREE.BoxGeometry(0.07, 0.07, 0.44), { position: [0, -0.2, 0.19], rotation: [-0.75, 0, 0], color: colors.metal, material: 'metal' });
