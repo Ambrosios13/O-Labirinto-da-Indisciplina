@@ -121,7 +121,7 @@ export function buildWarden() {
 /** A Espada do Discernimento, com o braço do jogador. Origem no punho. */
 export function buildSword() {
   const b = new MeshBuilder(111);
-  playerArm(b);
+  // A mão agora é a do herói (terceira pessoa): a arma vem sozinha.
   const gold = 0xffc94a, steel = 0xeef4ff;
   limb(b, [0, 0, 0], [0, 0, 0], 0.022, 0.024, 0.22, 0x2b2350);
   wraps(b, -0.095, 3, 0.017, 0.027, gold);

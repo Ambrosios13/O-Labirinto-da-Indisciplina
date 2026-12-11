@@ -25,6 +25,8 @@ public partial class Warden : CharacterBody3D, IHittable
     public bool Dead => _state == State.Dead;
     public bool Awake => _state is not (State.Dormant or State.Dead);
     public float BodyRadius => 1.1f;
+    public bool Exposed => _exposed && _state == State.Stunned;
+    private bool _exposed;
 
     private State _state = State.Dormant;
     private BossAttack _attack = Bosses.Bash;
@@ -101,6 +103,7 @@ public partial class Warden : CharacterBody3D, IHittable
 
     public void TakeHit(float damage, Vector3 knockback, bool heavy)
     {
+        _exposed = false;
         if (Dead || _state == State.Breaking) return;
         if (_state == State.Dormant) Enter(State.Intro);
         Health -= _state == State.Stunned ? damage * 1.3f : damage;
@@ -122,6 +125,7 @@ public partial class Warden : CharacterBody3D, IHittable
 
     private void Stun(float duration)
     {
+        _exposed = false;
         _heavyHits = 0;
         _stun = duration;
         Enter(State.Stunned);
@@ -194,7 +198,7 @@ public partial class Warden : CharacterBody3D, IHittable
                      (_attack.ArcDegrees >= 360 || offset.Normalized().Dot(Forward) >= Mathf.Cos(Mathf.DegToRad(_attack.ArcDegrees / 2)));
         if (!inside) return;
         _struck = true;
-        if (Player.ReceiveHit(_attack.Damage, GlobalPosition, _attack.Unblockable) == HitOutcome.Parried) Stun(1.6f);
+        if (Player.ReceiveHit(_attack.Damage, GlobalPosition, _attack.Unblockable) == HitOutcome.Parried) { Stun(1.6f); _exposed = true; }
     }
 
     public override void _PhysicsProcess(double delta)

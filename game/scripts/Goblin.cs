@@ -24,6 +24,7 @@ public partial class Goblin : Node3D
     private Mood _mood;
     private float _lineTime, _quiet = 14, _walk, _time, _cheer, _decide, _still, _hurtCooldown, _victoryCooldown, _lastHealth = 100;
     private int _generation = 1, _alive;
+    private bool _sawParry, _sawSkeleton;
     private bool _sawEnemy, _sawBoss, _sawEnraged, _sawBossDead, _sawSword, _warnedLow, _wasDead, _wasFighting;
 
     // Movimento.
@@ -38,6 +39,12 @@ public partial class Goblin : Node3D
     public override void _Ready()
     {
         _random.Randomize();
+        World.Player.Parried += () =>
+        {
+            if (_sawParry) return;
+            _sawParry = true;
+            Warn("Isso! Agora bata enquanto ele cambaleia: o golpe sai crítico!");
+        };
         _model = new Node3D { Scale = Vector3.One * 1.25f };
         AddChild(_model);
         Node3D Part(Node3D parent, string mesh, Vector3 at)
@@ -177,7 +184,12 @@ public partial class Goblin : Node3D
             if (enemy.GlobalPosition.DistanceTo(player.GlobalPosition) > 9) continue;
             fighting = true;
             threat = enemy.GlobalPosition;
-            if (!_sawEnemy)
+            if (enemy.Kind == EnemyKind.Skeleton && !_sawSkeleton)
+            {
+                _sawSkeleton = true;
+                Warn("Esqueletos! Vêm em bando. Role para o lado e não deixe que te cerquem.");
+            }
+            else if (enemy.Kind == EnemyKind.Rastejante && !_sawEnemy)
             {
                 _sawEnemy = true;
                 Warn("Um rastejante! Clique para bater, segure para o golpe forte. Botão direito apara.");

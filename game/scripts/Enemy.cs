@@ -4,25 +4,48 @@ using Labirinto.Combat;
 
 namespace Labirinto;
 
+/// <summary>Números e corpo de um tipo de inimigo comum.</summary>
+public sealed record EnemyKind(
+    string Prefix, float Health, float Damage, float ChaseSpeed, float LungeSpeed, float AttackDistance, float Reach,
+    float Windup, float Lunge, float Recover, float Radius, float Height, float Hips, Vector3 Head, Vector3 Shoulder,
+    float LegSpread, float Hunch, float Hand, string? Weapon, Color Blood, string HitSound, string AlertSound, string DieSound)
+{
+    /// <summary>Corcunda e rápido, ataca sozinho ou em dupla.</summary>
+    public static readonly EnemyKind Rastejante = new("rastejante", 56, 14, 4.6f, 9, 2.4f, 1.7f, 0.55f, 0.2f, 0.75f,
+        0.42f, 1.5f, 0.68f, new(0, 0.55f, -0.08f), new(0.31f, 0.42f, 0), 0.15f, -0.35f, -0.85f, null, new Color("b6f04a"), "hit", "alert", "die");
+
+    /// <summary>Frágil e lento, mas vem em horda e golpeia de cima com a espada.</summary>
+    public static readonly EnemyKind Skeleton = new("skeleton", 38, 15, 3.7f, 6, 2.6f, 2.1f, 0.7f, 0.24f, 0.9f,
+        0.34f, 1.75f, 0.9f, new(0, 0.6f, 0), new(0.22f, 0.55f, 0), 0.1f, -0.08f, -0.6f, "skeleton_sword", new Color("e8e0c4"), "bone", "rattle", "bone_die");
+}
+
 /// <summary>
-/// O Rastejante, inimigo ralé. Sempre avisa antes de atacar (olhos acesos e corpo para trás),
+/// Inimigo comum (Rastejante ou Esqueleto). Sempre avisa antes de atacar (olhos acesos e corpo para trás),
 /// para o jogador poder bloquear, aparar ou esquivar.
 /// </summary>
 public partial class Enemy : CharacterBody3D, IHittable
 {
     public float BodyRadius => 0f;
+    public EnemyKind Kind { get; init; } = EnemyKind.Rastejante;
+    public bool Exposed => _exposed && _state == State.Stagger;
+    private bool _exposed;
     public const string Group = "enemies";
     private enum State { Idle, Chase, Windup, Lunge, Recover, Stagger, Dead }
 
-    private const float MaxHealth = 56, Damage = 14;
-    private const float ChaseSpeed = 4.6f, LungeSpeed = 9, AttackDistance = 2.4f, Reach = 1.7f;
-    private const float WindupTime = 0.55f, LungeTime = 0.2f, RecoverTime = 0.75f;
+    private float Damage => Kind.Damage;
+    private float ChaseSpeed => Kind.ChaseSpeed;
+    private float LungeSpeed => Kind.LungeSpeed;
+    private float AttackDistance => Kind.AttackDistance;
+    private float Reach => Kind.Reach;
+    private float WindupTime => Kind.Windup;
+    private float LungeTime => Kind.Lunge;
+    private float RecoverTime => Kind.Recover;
 
     public EnemyDirector Director { get; set; } = null!;
     public int SpawnId { get; set; }
     public bool Dead => _state == State.Dead;
     public bool Attacking => _state is State.Windup or State.Lunge;
-    public float Health { get; private set; } = MaxHealth;
+    public float Health { get; private set; } = -1;
 
     private State _state = State.Idle;
     private float _time, _staggerTime, _walk, _flash, _cooldown;
@@ -40,9 +63,10 @@ public partial class Enemy : CharacterBody3D, IHittable
     public override void _Ready()
     {
         AddToGroup(Group);
+        Health = Kind.Health;
         CollisionLayer = Player.EnemyLayer;
         CollisionMask = Player.WorldLayer | Player.PlayerLayer | Player.EnemyLayer;
-        AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.42f, Height = 1.5f }, Position = new Vector3(0, 0.75f, 0) });
+        AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = Kind.Radius, Height = Kind.Height }, Position = new Vector3(0, Kind.Height / 2, 0) });
 
         _model = new Node3D();
         AddChild(_model);
@@ -55,12 +79,15 @@ public partial class Enemy : CharacterBody3D, IHittable
             pivot.AddChild(instance);
             return pivot;
         }
-        _body = Part(_model, "rastejante_body", new Vector3(0, 0.68f, 0));
-        _head = Part(_body, "rastejante_head", new Vector3(0, 0.55f, -0.08f));
-        _leftArm = Part(_body, "rastejante_arm", new Vector3(-0.31f, 0.42f, 0));
-        _rightArm = Part(_body, "rastejante_arm", new Vector3(0.31f, 0.42f, 0), true);
-        _leftLeg = Part(_model, "rastejante_leg", new Vector3(-0.15f, 0.66f, 0));
-        _rightLeg = Part(_model, "rastejante_leg", new Vector3(0.15f, 0.66f, 0));
+        var k = Kind;
+        _body = Part(_model, k.Prefix + "_body", new Vector3(0, k.Hips, 0));
+        _head = Part(_body, k.Prefix + "_head", k.Head);
+        _leftArm = Part(_body, k.Prefix + "_arm", k.Shoulder with { X = -k.Shoulder.X });
+        _rightArm = Part(_body, k.Prefix + "_arm", k.Shoulder, true);
+        _leftLeg = Part(_model, k.Prefix + "_leg", new Vector3(-k.LegSpread, k.Hips - 0.02f, 0));
+        _rightLeg = Part(_model, k.Prefix + "_leg", new Vector3(k.LegSpread, k.Hips - 0.02f, 0));
+        if (k.Weapon != null)
+            _rightArm.AddChild(new MeshInstance3D { Mesh = AssetLibrary.GetMesh(k.Weapon), Position = new Vector3(0, k.Hand, -0.01f), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0) });
         _warning = new OmniLight3D { Position = new Vector3(0, 1.4f, -0.5f), LightColor = new Color("ff3a20"), OmniRange = 4, LightEnergy = 0 };
         AddChild(_warning);
     }
@@ -69,12 +96,13 @@ public partial class Enemy : CharacterBody3D, IHittable
     {
         if (Dead) return;
         Health -= damage;
+        _exposed = false;
         _flash = 0.1f;
         SetFlash(true);
         _knock = knockback;
         var at = GlobalPosition + new Vector3(0, 1.1f, 0);
-        Effects.Burst(GetParent(), at, new Color("b6f04a"), heavy ? 30 : 16, heavy ? 7 : 5);
-        Sfx.Play(GetParent(), "hit", at, 0);
+        Effects.Burst(GetParent(), at, Kind.Blood, heavy ? 30 : 16, heavy ? 7 : 5);
+        Sfx.Play(GetParent(), Kind.HitSound, at, 0);
         if (Health <= 0) Die();
         // Golpe leve interrompe o começo do ataque, mas não o instante final do aviso.
         else if (heavy || _state != State.Windup || _time < WindupTime * 0.65f) Stagger(heavy ? 0.65f : 0.3f);
@@ -92,7 +120,8 @@ public partial class Enemy : CharacterBody3D, IHittable
         Enter(State.Dead);
         CollisionLayer = 0;
         CollisionMask = Player.WorldLayer;
-        Sfx.Play(GetParent(), "die", GlobalPosition + Vector3.Up, -2);
+        Sfx.Play(GetParent(), Kind.DieSound, GlobalPosition + Vector3.Up, -2);
+        if (Kind == EnemyKind.Skeleton) Effects.Burst(GetParent(), GlobalPosition + Vector3.Up * 0.9f, Kind.Blood, 40, 6); // os ossos se espalham
         Director.ReportDeath(this);
     }
 
@@ -127,7 +156,7 @@ public partial class Enemy : CharacterBody3D, IHittable
             case State.Idle:
                 if (!player.Dead && !Director.PlayerIsSheltered(this) && distance < 16 && (distance < 6 || Director.CanSee(this)))
                 {
-                    Sfx.Play(GetParent(), "alert", GlobalPosition + Vector3.Up, -4);
+                    Sfx.Play(GetParent(), Kind.AlertSound, GlobalPosition + Vector3.Up, -4);
                     Enter(State.Chase);
                 }
                 break;
@@ -154,7 +183,7 @@ public partial class Enemy : CharacterBody3D, IHittable
                 {
                     _struck = true;
                     var outcome = player.ReceiveHit(Damage, GlobalPosition);
-                    if (outcome == HitOutcome.Parried) { Stagger(1.5f); _knock = -toPlayer.Normalized() * 6; break; }
+                    if (outcome == HitOutcome.Parried) { Stagger(1.5f); _exposed = true; _knock = -toPlayer.Normalized() * 6; break; }
                 }
                 if (_struck) move = Vector3.Zero;
                 if (_time >= LungeTime) { _cooldown = 0.5f + GD.Randf(); Enter(State.Recover); }
@@ -181,7 +210,8 @@ public partial class Enemy : CharacterBody3D, IHittable
         _walk += dt * speed * 2.4f;
         float step = Mathf.Sin(_walk) * Mathf.Min(speed / ChaseSpeed, 1);
         float breathe = Mathf.Sin(Time.GetTicksMsec() * 0.003f + SpawnId) * 0.04f;
-        float lean = -0.35f, armLeft = 0.2f + step * 0.6f, armRight = 0.2f - step * 0.6f, head = 0.3f + breathe, side = 0, sharpness = 14;
+        if (Kind == EnemyKind.Skeleton) breathe += Mathf.Sin(Time.GetTicksMsec() * 0.02f + SpawnId) * 0.015f; // ossos chacoalhando
+        float lean = Kind.Hunch, armLeft = 0.2f + step * 0.6f, armRight = 0.2f - step * 0.6f, head = 0.3f + breathe, side = 0, sharpness = 14;
 
         switch (_state)
         {

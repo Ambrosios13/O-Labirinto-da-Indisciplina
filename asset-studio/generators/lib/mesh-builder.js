@@ -19,7 +19,7 @@ function refine(geometry, material) {
     case 'CylinderGeometry':
       // Em pedra, só os cilindros com muitos lados (pedestais); pilares e monólito não.
       if (rock && p.radialSegments < 8) return geometry;
-      return new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, more(p.radialSegments), p.radialSegments < 8 ? 2 : 1);
+      return new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, more(p.radialSegments), p.radialSegments < 8 ? 2 : 1, p.openEnded, p.thetaStart, p.thetaLength);
     case 'TorusGeometry':
       return new THREE.TorusGeometry(p.radius, p.tube, p.radialSegments + 2, more(p.tubularSegments), p.arc);
     case 'SphereGeometry':

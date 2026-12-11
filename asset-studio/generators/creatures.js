@@ -89,7 +89,7 @@ export function buildRastejante() {
 /** Arma do jogador vista em primeira pessoa: braço, mão e cutelo de pedra. Origem no punho. */
 export function buildWeapon() {
   const b = new MeshBuilder(61);
-  playerArm(b);
+  // A mão agora é a do herói (terceira pessoa): a arma vem sozinha.
   limb(b, [0, 0.14, 0], [0, 0, 0], 0.025, 0.031, 0.5, 0x6b4a2c);
   wraps(b, -0.095, 3, 0.017, 0.032);
   wraps(b, 0.085, 6, 0.019, 0.029);

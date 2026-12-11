@@ -12,15 +12,20 @@ namespace Labirinto;
 public partial class EnemyDirector : Node3D
 {
     private const float SpawnDistance = 42, DespawnDistance = 75;
-    private const int MaxAlive = 10, MaxAttackers = 2;
-    /// <summary>Um inimigo a cada tantas células de corredor.</summary>
-    private const int CellsPerEnemy = 17;
+    private const int MaxAlive = 26, MaxAttackers = 3;
+    /// <summary>Um grupo a cada tantas células de corredor.</summary>
+    private const int CellsPerGroup = 9;
+    /// <summary>Lugares dos membros de um grupo dentro do quadrado central da célula.</summary>
+    private static readonly Vector3[] Formation =
+    {
+        new(0, 0, 0), new(1.2f, 0, 0.9f), new(-1.2f, 0, 0.9f), new(0.6f, 0, -1.2f), new(-0.6f, 0, -1.2f),
+    };
 
     public Player Player { get; set; } = null!;
     public bool Enabled { get; set; } = true;
 
     private MazeLayout _layout = null!;
-    private readonly List<(int Id, Vector3 Position)> _spawns = new();
+    private readonly List<(int Id, Vector3 Position, EnemyKind Kind)> _spawns = new();
     private readonly Dictionary<int, Enemy> _alive = new();
     private readonly HashSet<int> _killed = new();
     private int[] _flow = System.Array.Empty<int>();
@@ -43,7 +48,13 @@ public partial class EnemyDirector : Node3D
                 // Nada nasce nas salas nem nos arredores da gruta.
                 if (layout.RoomAt(x, y) >= 0 || System.Math.Max(System.Math.Abs(x - cx), System.Math.Abs(y - cy)) < 5) continue;
                 ulong hash = new DeterministicRandom(layout.Seed * 31 + (ulong)layout.Index(x, y)).NextULong();
-                if (hash % CellsPerEnemy == 0) _spawns.Add((layout.Index(x, y), MazeBuilder.CellToWorld(layout, x, y)));
+                if (hash % CellsPerGroup != 0) continue;
+                // 40%: horda de 3 a 5 esqueletos; senão, 1 ou 2 rastejantes.
+                bool horde = (hash >> 8) % 100 < 40;
+                int members = horde ? 3 + (int)((hash >> 16) % 3) : 1 + (int)((hash >> 16) % 2);
+                var center = MazeBuilder.CellToWorld(layout, x, y);
+                for (int i = 0; i < members; i++)
+                    _spawns.Add((layout.Index(x, y) * 8 + i, center + Formation[i], horde ? EnemyKind.Skeleton : EnemyKind.Rastejante));
             }
         Clear();
     }
@@ -66,9 +77,9 @@ public partial class EnemyDirector : Node3D
         Clear();
     }
 
-    public Enemy Spawn(Vector3 position, int id)
+    public Enemy Spawn(Vector3 position, int id, EnemyKind? kind = null)
     {
-        var enemy = new Enemy { Director = this, SpawnId = id, Position = position + new Vector3(0, 0.05f, 0) };
+        var enemy = new Enemy { Director = this, SpawnId = id, Kind = kind ?? EnemyKind.Rastejante, Position = position + new Vector3(0, 0.05f, 0) };
         _alive[id] = enemy;
         AddChild(enemy);
         return enemy;
@@ -141,13 +152,13 @@ public partial class EnemyDirector : Node3D
                 _alive.Remove(id);
             }
 
-        foreach (var (id, position) in _spawns)
+        foreach (var (id, position, kind) in _spawns)
         {
             if (_alive.Count >= MaxAlive) break;
             float distance = position.DistanceTo(from);
             // Longe o bastante para não aparecer na frente do jogador.
             if (distance > SpawnDistance || distance < 18 || _killed.Contains(id) || _alive.ContainsKey(id)) continue;
-            Spawn(position, id);
+            Spawn(position, id, kind);
         }
     }
 }

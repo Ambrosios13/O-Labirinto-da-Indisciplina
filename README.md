@@ -18,12 +18,12 @@ Dê dois cliques em `jogar.cmd`. Para repetir um mapa específico:
 
 | Controle | Ação |
 |---|---|
-| WASD / setas, mouse | andar e olhar |
+| WASD / setas, mouse | andar (relativo à câmera) e girar a câmera |
 | Shift | correr |
 | Clique esquerdo | golpe leve; clique em sequência para o combo de 3 |
 | Segurar o clique | golpe forte |
-| Botão direito | bloquear; apertado no instante do ataque inimigo, apara e o deixa atordoado |
-| Espaço | esquivar (invulnerável por um instante) |
+| Botão direito | bloquear; apertado no instante do ataque inimigo, apara: tempo lento, faíscas e o inimigo fica exposto |
+| Espaço | rolar na direção andada (invulnerável no começo); parado, um passo rápido para trás |
 | K | simular a derrota do boss da arena mais próxima |
 | F3 | seed, célula, FPS e tempos de geração |
 | Esc | soltar o mouse (clique para voltar) |
@@ -58,11 +58,15 @@ modelo em `asset-studio/generators/companion.js`.
 
 ## Combate
 
-- O **Rastejante** (inimigo ralé) sempre avisa antes de atacar: olhos acesos e braços erguidos.
-- Golpes, bloqueio e esquiva gastam fôlego (barra verde).
+- Câmera em terceira pessoa, sobre o ombro; encostado na parede, ela se aproxima e o herói some para não tapar a visão.
+- O **Rastejante** anda sozinho ou em dupla e sempre avisa antes de atacar: olhos acesos e braços erguidos.
+- **Esqueletos** vêm em hordas de 3 a 5: frágeis e lentos, mas erguem a espada e golpeiam de cima.
+- Até 3 inimigos atacam ao mesmo tempo; os outros cercam.
+- **Parry**: um golpe aparado desequilibra o inimigo; o golpe seguinte é crítico (2,5×).
+- Golpes, bloqueio e rolamento gastam fôlego (barra verde).
 - Ao morrer, o jogador volta à gruta com o mesmo labirinto; os inimigos renascem.
 - Nenhum inimigo entra na gruta.
-- Números em `game/scripts/combat/CombatRules.cs` (jogador) e no topo de `game/scripts/Enemy.cs`.
+- Números em `game/scripts/combat/CombatRules.cs` (jogador) e em `EnemyKind`, no topo de `game/scripts/Enemy.cs`.
 
 Para abrir no editor: Godot 4.7 .NET → Importar → `game/project.godot`.
 
@@ -113,7 +117,7 @@ npm --prefix asset-studio run build
 
 ## Decisões provisórias (fáceis de mudar)
 
-- Câmera em primeira pessoa.
+- Câmera em terceira pessoa (distância e ombro no topo de `game/scripts/Player.cs`).
 - Nomes e temas dos bosses (vícios de indisciplina) são proposta, fáceis de trocar.
 - Retorno à gruta por teletransporte com escurecimento de tela.
 - Mapa plano, sem variação vertical. Sem pulo.

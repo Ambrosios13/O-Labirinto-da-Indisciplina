@@ -53,6 +53,7 @@ public partial class WorldManager : Node3D
         Hud = new Hud();
         AddChild(Hud);
         Player.Died += () => _ = Respawn();
+        Player.Parried += () => Hud.Flash(new Color(1, 0.9f, 0.55f));
         _developer = args.Contains("--dev");
         var drone = new AudioStreamPlayer { Stream = Sfx.Get("drone"), VolumeDb = -16, Autoplay = true };
         persistent.AddChild(drone);
@@ -237,7 +238,7 @@ public partial class WorldManager : Node3D
         var goal = State.Victory ? "Vitória" : State.HasSword ? $"Espada do Discernimento: finais derrotados {State.FinalDefeated}/{GameState.FinalBosses}"
             : State.SwordPending ? "Pegue a espada" : $"Bosses derrotados: {State.FirstDefeated}/{GameState.FirstBosses}";
         var text = $"Labirinto da Indisciplina\n{goal}\n" +
-                   "Clique: golpe (segure: forte) · Botão direito: bloquear (na hora certa: aparar) · Espaço: esquivar\n" +
+                   "Clique: golpe (segure: forte) · Botão direito: bloquear (na hora certa: aparar) · Espaço: rolar (parado: passo atrás)\n" +
                    "WASD andar · Shift correr · T conversar · K derrotar boss (teste) · Esc soltar o mouse" +
                    (_developer ? " · M mapa" : "");
         if (_showStats)

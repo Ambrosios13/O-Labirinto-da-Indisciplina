@@ -172,6 +172,20 @@ public partial class SmokeTest : Node
             await Frames(30);
         }
         Check(victim.Dead, $"combate: golpes não mataram o inimigo (vida {victim.Health})");
+        float behind = player.Camera.GlobalPosition.DistanceTo(player.GlobalPosition + Vector3.Up * 1.6f);
+        Check(behind > 1.5f, $"câmera: não está em terceira pessoa ({behind:F1} m)");
+
+        player.Restore();
+        var bones = World.Enemies.Spawn(spot + new Vector3(0, 0, -1.8f), -3, EnemyKind.Skeleton);
+        for (int swing = 0; swing < 12 && !bones.Dead; swing++)
+        {
+            bones.Position = spot + new Vector3(0, 0, -1.8f);
+            player.Combat.PressAttack();
+            await Frames(2);
+            player.Combat.ReleaseAttack();
+            await Frames(30);
+        }
+        Check(bones.Dead, $"combate: golpes não mataram o esqueleto (vida {bones.Health})");
 
         player.Restore();
         var attacker = World.Enemies.Spawn(spot + new Vector3(0, 0, -2f), -2);
@@ -189,8 +203,11 @@ public partial class SmokeTest : Node
         Check(player.ReceiveHit(20, front) == Combat.HitOutcome.Blocked && player.Health > 90, "combate: bloqueio falhou");
         player.Combat.SetBlocking(false);
         await Frames(5);
-        Check(player.Dodge(Vector3.Back) && player.ReceiveHit(20, front) == Combat.HitOutcome.Dodged, "combate: esquiva falhou");
-        await Frames(40);
+        var before = player.GlobalPosition;
+        Check(player.Dodge(Vector3.Back) && player.ReceiveHit(20, front) == Combat.HitOutcome.Dodged, "combate: rolamento não protegeu");
+        await Frames(45);
+        float rolled = player.GlobalPosition.DistanceTo(before);
+        Check(!player.Rolling && rolled > 2.5f, $"combate: rolamento andou {rolled:F1} m");
 
         player.ReceiveHit(1000, front);
         Check(player.Dead, "combate: dano letal não matou");

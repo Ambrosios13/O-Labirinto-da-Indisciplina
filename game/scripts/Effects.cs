@@ -58,6 +58,36 @@ public static class Effects
         };
     }
 
+    /// <summary>Anel de luz que se expande e some: parry e golpe crítico.</summary>
+    public static void Ring(Node parent, Vector3 position, Color color)
+    {
+        var material = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            AlbedoColor = color,
+        };
+        var ring = new MeshInstance3D
+        {
+            Mesh = new TorusMesh { InnerRadius = 0.9f, OuterRadius = 1, Rings = 32, RingSegments = 4 },
+            MaterialOverride = material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Position = position,
+            Scale = Vector3.One * 0.2f,
+        };
+        parent.AddChild(ring);
+        var camera = ring.GetViewport().GetCamera3D();
+        if (camera != null && camera.GlobalPosition.DistanceSquaredTo(position) > 0.01f)
+            ring.LookAt(camera.GlobalPosition, Vector3.Up, true);
+        ring.RotateObjectLocal(Vector3.Right, Mathf.Pi / 2); // deitado de frente para a câmera
+        var tween = ring.CreateTween().SetParallel();
+        tween.TweenProperty(ring, "scale", Vector3.One * 1.6f, 0.35).SetEase(Tween.EaseType.Out).SetTrans(Tween.TransitionType.Cubic);
+        tween.TweenProperty(material, "albedo_color:a", 0f, 0.35);
+        tween.Chain().TweenCallback(Callable.From(ring.QueueFree));
+    }
+
     public static void Burst(Node parent, Vector3 position, Color color, int amount = 18, float speed = 5)
     {
         var particles = new CpuParticles3D

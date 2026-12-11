@@ -46,6 +46,10 @@ public static class Sfx
                 float into = t - i * 0.3f;
                 return (Sin(notes[i], t) + Sin(notes[i] * 2, t) * 0.25f + Sin(6, t) * 0.05f) * 0.3f * MathF.Sin(MathF.PI * Math.Min(into / 0.3f, 1));
             }),
+            "clang" => (0.9f, t => (Sin(1568, t) * 0.5f + Sin(2349, t) * 0.35f + Sin(3136, t) * 0.2f) * Fall(t, 4) * 0.5f + White() * Fall(t, 50) * 0.5f),
+            "bone" => (0.22f, t => (White() * 0.6f + Sin(1800, t) * 0.5f + Sin(2600, t) * 0.3f) * Fall(t, 28)),
+            "rattle" => (0.5f, t => White() * MathF.Pow(MathF.Max(0, MathF.Sin(MathF.Tau * 14 * t)), 8) * 0.8f * Fall(t, 3)),
+            "bone_die" => (0.8f, t => (White() * 0.5f + Sin(900 + (int)(t * 20) % 3 * 400, t) * 0.3f) * MathF.Pow(MathF.Max(0, MathF.Sin(MathF.Tau * 9 * t)), 6) * Fall(t, 3.5f)),
             "die" => (0.7f, t => (Saw(240 - t * 260, t) * 0.4f + Low(0.2f)) * Fall(t, 4.5f)),
             // Zumbido de caverna, em laço: frequências inteiras num trecho de 4 s não deixam emenda.
             "drone" => (4f, t => (Sin(48, t) * 0.5f + Sin(72.25f, t) * 0.25f + Sin(96.5f, t) * 0.12f) * (0.7f + 0.3f * Sin(0.25f, t))),

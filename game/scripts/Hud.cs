@@ -104,6 +104,10 @@ public partial class Hud : CanvasLayer
         _message.AddThemeFontSizeOverride("font_size", 26);
         AddChild(_message);
 
+        _flash = new ColorRect { Color = Colors.White, Modulate = new Color(1, 1, 1, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _flash.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        AddChild(_flash);
+
         _ending = new Label { Visible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _ending.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _ending.AddThemeFontSizeOverride("font_size", 44);
@@ -178,6 +182,16 @@ public partial class Hud : CanvasLayer
     {
         _ending.Text = text;
         _ending.Visible = true;
+    }
+
+    private ColorRect _flash = null!;
+
+    /// <summary>Clarão rápido da tela (parry).</summary>
+    public void Flash(Color color)
+    {
+        _flash.Color = color;
+        _flash.Modulate = new Color(1, 1, 1, 0.45f);
+        CreateTween().TweenProperty(_flash, "modulate:a", 0f, 0.3);
     }
 
     public void SetInfo(string text) => _info.Text = text;

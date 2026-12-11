@@ -50,6 +50,33 @@ public partial class ScreenshotTour : Node
         World.Player.Combat.HasSword = true;
         await Shot("espada", Cave.SpawnPoint, 0, 0);
         World.Player.Combat.HasSword = false;
+        // Ação: horda, rolamento, golpe com rastro e parry.
+        var arena2 = MazeBuilder.CellToWorld(layout, arena.CenterX, arena.CenterY) + new Vector3(-12, 0.1f, 20);
+        World.Player.Teleport(arena2, 0);
+        for (int i = 0; i < 5; i++)
+        {
+            var skeleton = World.Enemies.Spawn(arena2 + new Vector3(-2.4f + i * 1.2f, 0, -4.5f - (i % 2) * 1.4f), -10 - i, EnemyKind.Skeleton);
+            skeleton.Rotation = new Vector3(0, Mathf.Pi, 0);
+        }
+        await Shot("horda", arena2, 0, -0.12f);
+        World.Player.Dodge(Vector3.Left);
+        await Capture("rolamento", 0.22f);
+        World.Player.Restore();
+        await Capture("pose", 0.8f);
+        World.Player.Combat.PressAttack();
+        World.Player.Combat.ReleaseAttack();
+        await Capture("golpe", 0.2f);
+        World.Player.Restore();
+        World.Player.Combat.SetBlocking(true);
+        await Capture("bloqueio_tp", 0.4f);
+        World.Player.Combat.SetBlocking(false);
+        World.Player.Combat.SetBlocking(true);
+        World.Player.ReceiveHit(15, World.Player.GlobalPosition + World.Player.Forward * 1.5f);
+        World.Player.Combat.SetBlocking(false);
+        await Capture("parry", 0.06f);
+        World.Player.Restore();
+        await ToSignal(GetTree().CreateTimer(1), SceneTreeTimer.SignalName.Timeout);
+
         var duel = MazeBuilder.CellToWorld(layout, arena.CenterX, arena.CenterY) + new Vector3(8, 0.1f, 20);
         World.Player.Teleport(duel, 0);
         var enemy = World.Enemies.Spawn(duel + new Vector3(-0.3f, 0, -2.6f), -1);
@@ -77,6 +104,15 @@ public partial class ScreenshotTour : Node
             if (instance.Multimesh.Mesh == mesh) return instance.GlobalTransform * instance.Multimesh.GetInstanceTransform(0);
         }
         return null;
+    }
+
+    /// <summary>Foto de um instante, sem esperar a cena assentar.</summary>
+    private async Task Capture(string name, float wait)
+    {
+        // Conta em quadros de física: salvar a foto anterior trava e o tempo real "pularia" a ação.
+        for (int frame = 0; frame < Mathf.RoundToInt(wait * 60); frame++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        GetViewport().GetTexture().GetImage().SavePng($"user://shots/{name}.png");
     }
 
     private async Task Shot(string name, Vector3 position, float yaw, float pitch)

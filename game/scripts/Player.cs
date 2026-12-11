@@ -4,28 +4,41 @@ using Labirinto.Combat;
 
 namespace Labirinto;
 
-/// <summary>Controlador em primeira pessoa: movimento, vida, fôlego, esquiva e resposta aos golpes.</summary>
+/// <summary>
+/// Herói em terceira pessoa: câmera de ombro presa por uma mola, movimento relativo à câmera,
+/// vida, fôlego, rolamento com invulnerabilidade e resposta aos golpes.
+/// </summary>
 public partial class Player : CharacterBody3D
 {
     private const float WalkSpeed = 5f, RunSpeed = 9.5f, Gravity = 20f, MouseSensitivity = 0.0025f;
     public const uint WorldLayer = 1, PlayerLayer = 2, EnemyLayer = 4;
-    private const float EyeHeight = 1.65f;
+    private const float CameraDistance = 3.4f, ShoulderOffset = 0.55f, Fov = 72;
+    private const float BackstepTime = 0.32f, BackstepSpeed = 8.5f;
 
+    private Node3D _rig = null!, _pitchNode = null!;
+    private SpringArm3D _arm = null!;
     private Camera3D _camera = null!;
-    private float _staminaCooldown, _dodgeTime, _invulnerable, _trauma, _bob, _fovKick, _roll;
-    private Vector3 _dodgeDirection, _knock;
+    private float _yaw, _pitch = -0.22f;
+    private float _staminaCooldown, _rollTime = -1, _rollLength, _invulnerable, _trauma, _bob, _fovKick;
+    private bool _backstep;
+    private Vector3 _rollDirection, _knock;
 
     public PlayerCombat Combat { get; private set; } = null!;
+    public PlayerAvatar Avatar { get; private set; } = null!;
     public float Health { get; private set; } = CombatRules.MaxHealth;
     public float Stamina { get; private set; } = CombatRules.MaxStamina;
     /// <summary>1 logo após levar dano; some em seguida. Usado pela tela.</summary>
     public float DamageFlash { get; private set; }
     public bool Dead => Health <= 0;
     public bool Invulnerable => _invulnerable > 0;
+    public bool Rolling => _rollTime >= 0;
+    /// <summary>Para onde o corpo do herói está virado (não a câmera).</summary>
     public Vector3 Forward => -GlobalBasis.Z;
     public Camera3D Camera => _camera;
 
     public event Action? Died;
+    /// <summary>Aparou um golpe: a tela e o goblin reagem.</summary>
+    public event Action? Parried;
 
     private bool _controls = true;
     public bool ControlsEnabled
@@ -50,10 +63,20 @@ public partial class Player : CharacterBody3D
             Shape = new CapsuleShape3D { Radius = 0.4f, Height = 1.8f },
             Position = new Vector3(0, 0.9f, 0),
         });
-        _camera = new Camera3D { Position = new Vector3(0, EyeHeight, 0), Fov = 82, Far = 220, Current = true };
-        AddChild(_camera);
-        // Lanterna do jogador: garante leitura do espaço longe das luminárias.
-        _camera.AddChild(new OmniLight3D { Position = new Vector3(0.3f, 0.2f, 0.2f), OmniRange = 18, LightEnergy = 1.6f, LightColor = new Color("ffd9a8"), OmniAttenuation = 1.2f });
+        Avatar = new PlayerAvatar();
+        AddChild(Avatar);
+        // Lanterna do herói: garante leitura do espaço longe das luminárias.
+        AddChild(new OmniLight3D { Position = new Vector3(0.5f, 2.5f, -0.6f), OmniRange = 18, LightEnergy = 1.6f, LightColor = new Color("ffd9a8"), OmniAttenuation = 1.2f });
+
+        // Câmera: fora da hierarquia de rotação do corpo, segue só a posição.
+        _rig = new Node3D { TopLevel = true };
+        AddChild(_rig);
+        _pitchNode = new Node3D { Position = new Vector3(0, 1.6f, 0) };
+        _rig.AddChild(_pitchNode);
+        _arm = new SpringArm3D { SpringLength = CameraDistance, CollisionMask = WorldLayer, Margin = 0.3f, Shape = new SphereShape3D { Radius = 0.25f } };
+        _pitchNode.AddChild(_arm);
+        _camera = new Camera3D { Fov = Fov, Far = 220, Current = true, HOffset = ShoulderOffset };
+        _arm.AddChild(_camera);
         _camera.AddChild(new MeshInstance3D
         {
             Mesh = new QuadMesh { Size = new Vector2(2, 2) },
@@ -62,21 +85,23 @@ public partial class Player : CharacterBody3D
             CustomAabb = new Aabb(new Vector3(-1000, -1000, -1000), new Vector3(2000, 2000, 2000)),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
+
         Combat = new PlayerCombat { Player = this };
-        _camera.AddChild(Combat);
+        AddChild(Combat);
         FloorSnapLength = 0.4f;
         if (DisplayServer.GetName() != "headless") Input.MouseMode = Input.MouseModeEnum.Captured;
+        PlaceCamera(1);
     }
 
     public void Teleport(Vector3 position, float yaw)
     {
         Position = position;
-        Rotation = new Vector3(0, yaw, 0);
-        _camera.Rotation = Vector3.Zero;
+        Look(yaw, -0.22f);
         Velocity = Vector3.Zero;
         _knock = Vector3.Zero;
-        _dodgeTime = 0;
+        _rollTime = -1;
         ResetPhysicsInterpolation();
+        if (IsInsideTree()) PlaceCamera(1);
     }
 
     public void Restore()
@@ -88,11 +113,17 @@ public partial class Player : CharacterBody3D
         Combat.Reset();
     }
 
+    /// <summary>Aponta câmera e corpo na mesma direção.</summary>
     public void Look(float yaw, float pitch)
     {
+        _yaw = yaw;
+        _pitch = pitch;
         Rotation = new Vector3(0, yaw, 0);
-        _camera.Rotation = new Vector3(pitch, 0, 0);
+        if (IsInsideTree()) PlaceCamera(1);
     }
+
+    /// <summary>Vira o corpo para onde a câmera olha (ao atacar ou bloquear).</summary>
+    public void FaceCamera() => Rotation = new Vector3(0, _yaw, 0);
 
     public bool SpendStamina(float amount)
     {
@@ -121,13 +152,22 @@ public partial class Player : CharacterBody3D
         switch (result.Outcome)
         {
             case HitOutcome.Parried:
-                Sfx.Play(this, "parry");
-                Effects.Burst(GetParent(), _camera.GlobalPosition + Forward * 0.9f, new Color("fff2a0"), 30, 6);
-                Shake(0.3f);
+                // O momento mais caprichado do combate: tempo lento, faíscas, anel de luz e a lâmina desviando o golpe.
+                var spark = Avatar.WeaponPoint;
+                Sfx.Play(this, "parry", null, 4);
+                Sfx.Play(this, "clang");
+                Effects.Burst(GetParent(), spark, new Color("fff2a0"), 60, 10);
+                Effects.Burst(GetParent(), spark, new Color("ffffff"), 20, 4);
+                Effects.Ring(GetParent(), spark, new Color("ffd060"));
+                Combat.Deflect();
+                Shake(0.35f);
+                KickFov(-12);
+                SlowMotion(0.2f, 0.45f);
+                Parried?.Invoke();
                 break;
             case HitOutcome.Blocked:
                 Sfx.Play(this, "block");
-                Effects.Burst(GetParent(), _camera.GlobalPosition + Forward * 0.8f, new Color("c8d0e0"), 12, 4);
+                Effects.Burst(GetParent(), Avatar.WeaponPoint, new Color("c8d0e0"), 12, 4);
                 Combat.Recoil();
                 _knock = push * 3;
                 Shake(0.35f);
@@ -144,14 +184,23 @@ public partial class Player : CharacterBody3D
         return result.Outcome;
     }
 
-    /// <summary>Esquiva curta, com instante de invulnerabilidade. Sem direção, vai para trás.</summary>
+    private void SlowMotion(float scale, float seconds)
+    {
+        if (DisplayServer.GetName() == "headless") return;
+        Engine.TimeScale = scale;
+        GetTree().CreateTimer(seconds, true, false, true).Timeout += () => Engine.TimeScale = 1;
+    }
+
+    /// <summary>Rolamento na direção dada (invulnerável no começo). Sem direção, um passo rápido para trás.</summary>
     public bool Dodge(Vector3 direction)
     {
-        if (Dead || _dodgeTime > 0 || !IsOnFloor() || !SpendStamina(CombatRules.DodgeStamina)) return false;
-        _dodgeDirection = direction.LengthSquared() > 0.01f ? direction.Normalized() : -(Forward with { Y = 0 }).Normalized();
-        _dodgeTime = CombatRules.DodgeDuration;
-        _invulnerable = CombatRules.DodgeInvulnerability;
-        _roll = -_dodgeDirection.Dot(GlobalBasis.X) * 0.07f;
+        if (Dead || Rolling || !IsOnFloor() || !SpendStamina(CombatRules.DodgeStamina * (direction.LengthSquared() > 0.01f ? 1 : 0.6f))) return false;
+        _backstep = direction.LengthSquared() <= 0.01f;
+        _rollDirection = _backstep ? -(Forward with { Y = 0 }).Normalized() : (direction with { Y = 0 }).Normalized();
+        _rollLength = _backstep ? BackstepTime : CombatRules.DodgeDuration;
+        _rollTime = 0;
+        _invulnerable = _backstep ? 0.2f : CombatRules.DodgeInvulnerability;
+        if (!_backstep) Rotation = new Vector3(0, Mathf.Atan2(-_rollDirection.X, -_rollDirection.Z), 0);
         Combat.Reset();
         Sfx.Play(this, "dodge");
         return true;
@@ -161,7 +210,7 @@ public partial class Player : CharacterBody3D
     {
         float x = Axis(Key.D, Key.Right) - Axis(Key.A, Key.Left);
         float z = Axis(Key.S, Key.Down) - Axis(Key.W, Key.Up);
-        return (GlobalBasis * new Vector3(x, 0, z)).Normalized();
+        return (new Basis(Vector3.Up, _yaw) * new Vector3(x, 0, z)).Normalized();
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -186,10 +235,8 @@ public partial class Player : CharacterBody3D
                 Combat.SetBlocking(right.Pressed);
                 break;
             case InputEventMouseMotion motion when ControlsEnabled && captured:
-                RotateY(-motion.Relative.X * MouseSensitivity);
-                var rotation = _camera.Rotation;
-                rotation.X = Mathf.Clamp(rotation.X - motion.Relative.Y * MouseSensitivity, -1.45f, 1.45f);
-                _camera.Rotation = rotation;
+                _yaw -= motion.Relative.X * MouseSensitivity;
+                _pitch = Mathf.Clamp(_pitch - motion.Relative.Y * MouseSensitivity, -1.15f, 0.75f);
                 break;
         }
     }
@@ -198,7 +245,7 @@ public partial class Player : CharacterBody3D
     {
         float dt = (float)delta;
         _invulnerable -= dt;
-        if ((_staminaCooldown -= dt) <= 0 && !Combat.Blocking)
+        if ((_staminaCooldown -= dt) <= 0 && !Combat.Blocking && !Rolling)
             Stamina = Mathf.Min(CombatRules.MaxStamina, Stamina + CombatRules.StaminaRegen * dt);
 
         var direction = Vector3.Zero;
@@ -219,13 +266,25 @@ public partial class Player : CharacterBody3D
 
         var velocity = Velocity;
         var wanted = direction * speed;
-        if (_dodgeTime > 0)
+        float accel = 70;
+        if (Rolling)
         {
-            _dodgeTime -= dt;
-            wanted = _dodgeDirection * CombatRules.DodgeSpeed;
+            _rollTime += dt;
+            float progress = _rollTime / _rollLength;
+            // Arranque forte que perde força: percorre uns 4 m.
+            wanted = _rollDirection * (_backstep ? BackstepSpeed * (1 - progress) : CombatRules.DodgeSpeed * Mathf.Pow(Mathf.Max(0, 1 - progress), 0.6f));
+            accel = 400;
+            if (progress >= 1) _rollTime = -1;
         }
-        // Aceleração curta: responde na hora, sem parecer deslizar.
-        var horizontal = new Vector3(velocity.X - _knock.X, 0, velocity.Z - _knock.Z).MoveToward(wanted, (_dodgeTime > 0 ? 400 : 70) * dt);
+        else
+        {
+            // O corpo vira para onde anda; atacando ou bloqueando, encara a câmera.
+            float? face = null;
+            if (Combat.Blocking || Combat.Charging) face = _yaw;
+            else if (!Combat.Busy && direction.LengthSquared() > 0.01f) face = Mathf.Atan2(-direction.X, -direction.Z);
+            if (face is { } yaw) Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, yaw, 1 - Mathf.Exp(-14 * dt)), 0);
+        }
+        var horizontal = new Vector3(velocity.X - _knock.X, 0, velocity.Z - _knock.Z).MoveToward(wanted, accel * dt);
         _knock = _knock.MoveToward(Vector3.Zero, 30 * dt);
         velocity.X = horizontal.X + _knock.X;
         velocity.Z = horizontal.Z + _knock.Z;
@@ -234,26 +293,39 @@ public partial class Player : CharacterBody3D
         MoveAndSlide();
     }
 
+    private void PlaceCamera(float blend)
+    {
+        var from = _rig.GlobalPosition;
+        var to = GlobalPosition;
+        // Segue rápido na horizontal e suave na vertical (degraus e quedas não sacodem).
+        _rig.GlobalPosition = new Vector3(Mathf.Lerp(from.X, to.X, Mathf.Min(1, blend * 1.6f)), Mathf.Lerp(from.Y, to.Y, blend), Mathf.Lerp(from.Z, to.Z, Mathf.Min(1, blend * 1.6f)));
+        _rig.Rotation = new Vector3(0, _yaw, 0);
+        _pitchNode.Rotation = new Vector3(_pitch, 0, 0);
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;
         DamageFlash = Mathf.MoveToward(DamageFlash, 0, dt * 1.8f);
         _trauma = Mathf.MoveToward(_trauma, 0, dt * 2.4f);
         _fovKick = Mathf.MoveToward(_fovKick, 0, dt * 30);
-        _roll = Mathf.MoveToward(_roll, 0, dt * 0.4f);
+        PlaceCamera(1 - Mathf.Exp(-12 * dt));
 
         float speed = IsOnFloor() ? new Vector2(Velocity.X, Velocity.Z).Length() : 0;
         float previous = _bob;
-        if (speed > 0.5f && _dodgeTime <= 0) _bob += dt * speed * 1.15f;
-        // Um passo a cada meio ciclo do balanço da cabeça.
+        if (speed > 0.5f && !Rolling) _bob += dt * speed * 1.55f;
+        // Um passo a cada meio ciclo da passada.
         if (Mathf.FloorToInt(previous / Mathf.Pi) != Mathf.FloorToInt(_bob / Mathf.Pi)) Sfx.Play(this, "step", null, -16);
 
+        Avatar.Animate(dt, Rolling ? 0 : speed, Rolling && !_backstep ? _rollTime / _rollLength : -1, Rolling && _backstep, Combat.Upper, Combat.Swinging);
+        // Encostado numa parede, a câmera chega perto: esconde o corpo para não tapar a visão.
+        Avatar.Visible = _arm.GetHitLength() > 0.8f;
+
         float shake = _trauma * _trauma;
-        _camera.Position = new Vector3(0, EyeHeight + Mathf.Abs(Mathf.Sin(_bob)) * Mathf.Min(speed, 9) * 0.006f, 0);
-        _camera.HOffset = (float)GD.RandRange(-1.0, 1.0) * shake * 0.09f;
+        _camera.HOffset = ShoulderOffset * Mathf.Clamp(_arm.GetHitLength() / CameraDistance, 0.3f, 1) + (float)GD.RandRange(-1.0, 1.0) * shake * 0.09f;
         _camera.VOffset = (float)GD.RandRange(-1.0, 1.0) * shake * 0.09f;
-        _camera.Rotation = _camera.Rotation with { Z = _roll + (float)GD.RandRange(-1.0, 1.0) * shake * 0.03f };
-        _camera.Fov = 82 + _fovKick;
+        _camera.Rotation = new Vector3(0, 0, (float)GD.RandRange(-1.0, 1.0) * shake * 0.03f);
+        _camera.Fov = Fov + _fovKick;
     }
 
     private static float Axis(Key main, Key alternative) =>
